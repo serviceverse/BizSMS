@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react";
+import React, { useContext, useState, useEffect } from "react";
 import {
   View,
   ScrollView,
@@ -62,6 +62,35 @@ export default function AutomationsScreen() {
 
   const [savedSuccess, setSavedSuccess] = useState(false);
 
+  // Synchronize local states whenever automations in AppContext updates
+  useEffect(() => {
+    setMissedEnabled(automations.missedCallEnabled);
+    setMissedTemplate(automations.missedCallTemplate);
+    setCallEndedEnabled(automations.callEndedEnabled);
+    setCallEndedTemplate(automations.callEndedTemplate);
+    setAntiSpamHours((automations.antiSpamHours || 24).toString());
+    setWorkingHoursOnly(automations.workingHoursOnly);
+    setWorkStart(automations.workingHoursStart || "09:00");
+    setWorkEnd(automations.workingHoursEnd || "20:00");
+    setSelectedSim(automations.selectedSimId.toString());
+  }, [automations]);
+
+  const handleToggleMissed = async (val: boolean) => {
+    setMissedEnabled(val);
+    await updateAutomations({
+      ...automations,
+      missedCallEnabled: val,
+    });
+  };
+
+  const handleToggleCallEnded = async (val: boolean) => {
+    setCallEndedEnabled(val);
+    await updateAutomations({
+      ...automations,
+      callEndedEnabled: val,
+    });
+  };
+
   const insertTag = (tag: string, target: "missed" | "ended") => {
     if (target === "missed") {
       setMissedTemplate((prev) => prev + " " + tag);
@@ -79,6 +108,7 @@ export default function AutomationsScreen() {
   };
 
   const handleSave = async () => {
+    const simParsed = parseInt(selectedSim, 10);
     await updateAutomations({
       missedCallEnabled: missedEnabled,
       missedCallTemplate: missedTemplate,
@@ -88,7 +118,7 @@ export default function AutomationsScreen() {
       workingHoursOnly,
       workingHoursStart: workStart,
       workingHoursEnd: workEnd,
-      selectedSimId: parseInt(selectedSim, 10) || -1,
+      selectedSimId: isNaN(simParsed) ? -1 : simParsed,
     });
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2500);
@@ -151,7 +181,7 @@ export default function AutomationsScreen() {
                 </View>
                 <Switch
                   value={missedEnabled}
-                  onValueChange={setMissedEnabled}
+                  onValueChange={handleToggleMissed}
                   color="#2563EB"
                 />
               </View>
@@ -219,7 +249,7 @@ export default function AutomationsScreen() {
                 </View>
                 <Switch
                   value={callEndedEnabled}
-                  onValueChange={setCallEndedEnabled}
+                  onValueChange={handleToggleCallEnded}
                   color="#2563EB"
                 />
               </View>

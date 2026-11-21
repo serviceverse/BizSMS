@@ -67,6 +67,7 @@ export type Campaign = {
 export type Log = {
   id: number;
   number: string;
+  contactName?: string;
   message: string;
   status: "sent" | "failed";
   trigger?: "missed_call" | "call_ended" | "campaign" | "manual";
@@ -98,6 +99,25 @@ export type Templates = {
 
 export function getLocalTodayString(): string {
   const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function getLocalYesterdayString(): string {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function getLocalDateString(timestampOrId?: string | number): string {
+  if (!timestampOrId) return "";
+  const d = new Date(timestampOrId);
+  if (isNaN(d.getTime())) return "";
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
@@ -166,8 +186,8 @@ type AppContextType = {
 
   // Contacts
   contacts: Contact[];
-  blockContact: (id: string) => Promise<void>;
-  unblockContact: (id: string) => Promise<void>;
+  blockContact: (idOrNumber: string, fallbackName?: string) => Promise<void>;
+  unblockContact: (idOrNumber: string) => Promise<void>;
   refreshContacts: () => Promise<void>;
   addManualContact: (name: string, number: string) => Promise<void>;
   toggleFavoriteContact: (idOrNumber: string) => Promise<void>;
@@ -178,6 +198,8 @@ type AppContextType = {
   addLog: (log: Omit<Log, "id" | "timestamp">) => Promise<void>;
   retryFailedLog: (id: number) => Promise<boolean>;
   clearLogs: () => Promise<void>;
+  deleteContactLogs: (phoneNumber: string) => Promise<void>;
+  deleteSingleLog: (id: number) => Promise<void>;
 
   // Legacy compatibility
   templates: Templates;
@@ -893,8 +915,23 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   const addLog = async (logData: Omit<Log, "id" | "timestamp">) => {
     const activeSim = getSelectedSim();
+    let contactName = logData.contactName;
+    if (!contactName) {
+      const cleanNum = logData.number.replace(/[^0-9]/g, "").slice(-10);
+      if (cleanNum) {
+        const match = contacts.find((c) => {
+          const cClean = c.number.replace(/[^0-9]/g, "").slice(-10);
+          return cClean && cClean === cleanNum;
+        });
+        if (match?.name) {
+          contactName = match.name;
+        }
+      }
+    }
+
     const newLog: Log = {
       ...logData,
+      contactName,
       id: Date.now(),
       simSlotIndex: logData.simSlotIndex !== undefined ? logData.simSlotIndex : activeSim.simSlotIndex,
       subscriptionId: logData.subscriptionId !== undefined ? logData.subscriptionId : activeSim.subscriptionId,
@@ -927,6 +964,22 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const clearLogs = async () => {
     _setLogs([]);
     await AsyncStorage.setItem(STORAGE_KEYS.logs, JSON.stringify([]));
+  };
+
+  const deleteContactLogs = async (phoneNumber: string) => {
+    const clean = phoneNumber.replace(/[^0-9]/g, "").slice(-10);
+    const updated = logs.filter((l) => {
+      const lClean = l.number.replace(/[^0-9]/g, "").slice(-10);
+      return lClean !== clean;
+    });
+    _setLogs(updated);
+    await AsyncStorage.setItem(STORAGE_KEYS.logs, JSON.stringify(updated));
+  };
+
+  const deleteSingleLog = async (id: number) => {
+    const updated = logs.filter((l) => l.id !== id);
+    _setLogs(updated);
+    await AsyncStorage.setItem(STORAGE_KEYS.logs, JSON.stringify(updated));
   };
 
   const createCampaign = async (
@@ -1021,15 +1074,47 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     await AsyncStorage.setItem(STORAGE_KEYS.campaigns, JSON.stringify(finished));
   };
 
-  const blockContact = async (id: string) => {
-    const updated = contacts.map((c) => (c.id === id ? { ...c, blocked: true } : c));
-    _setContacts(updated);
-    await AsyncStorage.setItem(STORAGE_KEYS.contacts, JSON.stringify(updated));
-    syncToNative(automations, profile, updated);
+  const blockContact = async (idOrNumber: string, fallbackName?: string) => {
+    const cleanNum = idOrNumber.replace(/[^0-9+]/g, "").trim();
+    const last10 = cleanNum.slice(-10);
+
+    let found = false;
+    const updated = contacts.map((c) => {
+      const cClean = c.number.replace(/[^0-9]/g, "").slice(-10);
+      if (c.id === idOrNumber || (last10 && cClean === last10)) {
+        found = true;
+        return { ...c, blocked: true };
+      }
+      return c;
+    });
+
+    let finalContacts = updated;
+    if (!found) {
+      const newContact: Contact = {
+        id: Date.now().toString(),
+        name: fallbackName || idOrNumber,
+        number: idOrNumber,
+        blocked: true,
+      };
+      finalContacts = [newContact, ...updated];
+    }
+
+    _setContacts(finalContacts);
+    await AsyncStorage.setItem(STORAGE_KEYS.contacts, JSON.stringify(finalContacts));
+    syncToNative(automations, profile, finalContacts);
   };
 
-  const unblockContact = async (id: string) => {
-    const updated = contacts.map((c) => (c.id === id ? { ...c, blocked: false } : c));
+  const unblockContact = async (idOrNumber: string) => {
+    const cleanNum = idOrNumber.replace(/[^0-9+]/g, "").trim();
+    const last10 = cleanNum.slice(-10);
+
+    const updated = contacts.map((c) => {
+      const cClean = c.number.replace(/[^0-9]/g, "").slice(-10);
+      if (c.id === idOrNumber || (last10 && cClean === last10)) {
+        return { ...c, blocked: false };
+      }
+      return c;
+    });
     _setContacts(updated);
     await AsyncStorage.setItem(STORAGE_KEYS.contacts, JSON.stringify(updated));
     syncToNative(automations, profile, updated);
@@ -1161,6 +1246,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         addLog,
         retryFailedLog,
         clearLogs,
+        deleteContactLogs,
+        deleteSingleLog,
         templates,
         setTemplates,
         resendMessage,

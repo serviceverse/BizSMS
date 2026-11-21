@@ -2,7 +2,7 @@ import React, { useContext, useState, useEffect } from "react";
 import { View, ScrollView, FlatList, TouchableOpacity, StyleSheet } from "react-native";
 import { AppContext } from "../context/AppContext";
 import { Text, Appbar, Chip, Searchbar, Button } from "react-native-paper";
-import { Ban, Check, RefreshCw, Users, ShieldAlert, Star } from "lucide-react-native";
+import { Ban, Check, RefreshCw, Users, ShieldAlert, Star, Search, X } from "lucide-react-native";
 import { colors } from "../theme/theme";
 
 export default function ContactsScreen() {
@@ -71,7 +71,8 @@ export default function ContactsScreen() {
           onChangeText={setSearchQuery}
           style={styles.searchbar}
           inputStyle={{ fontSize: 13, color: colors.textPrimary }}
-          iconColor={colors.primary}
+          icon={() => <Search size={18} color={colors.primary} />}
+          clearIcon={() => <X size={16} color="#94A3B8" />}
           placeholderTextColor={colors.textPlaceholder}
         />
 
@@ -178,34 +179,56 @@ export default function ContactsScreen() {
                 </View>
                 <Text style={styles.contactNumber}>{item.number}</Text>
 
-                <View style={{ flexDirection: "row", marginTop: 4 }}>
-                  <Chip
+                <View style={styles.statusBadgeWrap}>
+                  <View
                     style={[
-                      styles.statusChip,
+                      styles.statusBadge,
                       {
                         backgroundColor: item.blocked
                           ? "#FEE2E2"
                           : item.favorite
                           ? "#FEF3C7"
                           : "#DCFCE7",
+                        borderColor: item.blocked
+                          ? "#FECACA"
+                          : item.favorite
+                          ? "#FDE68A"
+                          : "#BBF7D0",
                       },
                     ]}
-                    textStyle={{
-                      color: item.blocked
-                        ? "#DC2626"
-                        : item.favorite
-                        ? "#B45309"
-                        : "#16A34A",
-                      fontSize: 10,
-                      fontWeight: "700",
-                    }}
                   >
-                    {item.blocked
-                      ? "Excluded / VIP"
-                      : item.favorite
-                      ? "⭐ Favorite Customer"
-                      : "Auto-Reply Enabled"}
-                  </Chip>
+                    <View
+                      style={[
+                        styles.statusDot,
+                        {
+                          backgroundColor: item.blocked
+                            ? "#DC2626"
+                            : item.favorite
+                            ? "#D97706"
+                            : "#16A34A",
+                        },
+                      ]}
+                    />
+                    <Text
+                      style={[
+                        styles.statusBadgeText,
+                        {
+                          color: item.blocked
+                            ? "#DC2626"
+                            : item.favorite
+                            ? "#B45309"
+                            : "#16A34A",
+                        },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {item.blocked
+                        ? "Excluded / VIP"
+                        : item.favorite
+                        ? "⭐ Favorite"
+                        : "Auto-Reply Active"}
+                    </Text>
+                  </View>
                 </View>
               </View>
 
@@ -369,8 +392,29 @@ const styles = StyleSheet.create({
     color: "#64748B",
     marginTop: 2,
   },
-  statusChip: {
-    height: 22,
+  statusBadgeWrap: {
+    flexDirection: "row",
+    marginTop: 5,
+  },
+  statusBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    maxWidth: "100%",
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 5,
+  },
+  statusBadgeText: {
+    fontSize: 11,
+    fontWeight: "700",
+    lineHeight: 15,
   },
   toggleBtn: {
     width: 36,

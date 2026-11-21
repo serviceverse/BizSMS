@@ -39,6 +39,7 @@ import {
   Check,
   Star,
   RotateCcw,
+  Search,
 } from "lucide-react-native";
 import { AppContext, Campaign } from "../context/AppContext";
 import { PRESET_TEMPLATES } from "../services/templatePresets";
@@ -749,7 +750,8 @@ export default function CampaignsScreen() {
                     onChangeText={setSearchQuery}
                     style={[styles.searchbar, { flex: 1, marginBottom: 0 }]}
                     inputStyle={{ fontSize: 13, color: colors.textPrimary }}
-                    iconColor={colors.primary}
+                    icon={() => <Search size={18} color={colors.primary} />}
+                    clearIcon={() => <X size={16} color="#94A3B8" />}
                     placeholderTextColor={colors.textPlaceholder}
                   />
                   <TouchableOpacity

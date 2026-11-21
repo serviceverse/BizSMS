@@ -35,6 +35,8 @@ import {
   AlertCircle,
   CheckCircle2,
   RefreshCw,
+  LogIn,
+  UserPlus,
 } from 'lucide-react-native';
 import BrandLoader from '../components/BrandLoader';
 import { colors } from '../theme/theme';
@@ -367,17 +369,32 @@ export default function AuthGate({
             {
               value: 'login',
               label: 'Sign In',
-              icon: 'login',
+              icon: () => (
+                <LogIn
+                  color={tab === 'login' ? colors.primary : '#64748B'}
+                  size={16}
+                />
+              ),
             },
             {
               value: 'register',
               label: 'Register Client',
-              icon: 'account-plus',
+              icon: () => (
+                <UserPlus
+                  color={tab === 'register' ? colors.primary : '#64748B'}
+                  size={16}
+                />
+              ),
             },
             {
               value: 'license',
               label: 'Key',
-              icon: 'key',
+              icon: () => (
+                <KeyRound
+                  color={tab === 'license' ? colors.primary : '#64748B'}
+                  size={16}
+                />
+              ),
             },
           ]}
           style={styles.segment}

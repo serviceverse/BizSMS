@@ -50,12 +50,19 @@ class CallReceiver : BroadcastReceiver() {
 
             TelephonyManager.EXTRA_STATE_IDLE -> {
                 Log.d("📞 BizSMS Receiver", "Call idle / ended (Phone locked/asleep: ${!isAppForeground})")
+                val wasIncomingCall = wasRinging
                 val isMissed = wasRinging && !wasAnswered
-                val isAnswered = wasAnswered
+                val isAnswered = wasRinging && wasAnswered
 
                 // Reset state flags for next call
                 wasRinging = false
                 wasAnswered = false
+
+                // Never auto-reply to outgoing calls! If it wasn't ringing, it was an outgoing call.
+                if (!wasIncomingCall) {
+                    Log.d("📞 BizSMS Receiver", "Not an incoming call (outgoing or unknown). Skipping auto-reply.")
+                    return
+                }
 
                 // If React Native app is active in foreground, let the JS hook handle it to show in-app logs
                 if (isAppForeground) {
@@ -116,9 +123,15 @@ class CallReceiver : BroadcastReceiver() {
         lastProcessedNumber = cleanNumber
         lastProcessedTime = now
 
-        // Determine if it was missed or completed
-        val isMissed = callType == "MISSED" || callType == "REJECTED" || isMissedCandidate
-        val isCompleted = callType == "INCOMING" || isAnsweredCandidate
+        // 1. Never auto-reply to outgoing calls made from this device!
+        if (callType == "OUTGOING") {
+            Log.d("📞 BizSMS Receiver", "Outgoing call ended. Skipping auto-reply.")
+            return
+        }
+
+        // Determine if it was missed or completed (incoming answered)
+        val isAnswered = isAnsweredCandidate || callType == "INCOMING"
+        val isMissed = !isAnswered && (callType == "MISSED" || callType == "REJECTED" || isMissedCandidate)
 
         // Read stored settings from SharedPreferences
         val prefs = context.getSharedPreferences("BizSMS_Native", Context.MODE_PRIVATE)
@@ -134,12 +147,18 @@ class CallReceiver : BroadcastReceiver() {
             val missedEnabled = automations.optBoolean("missedCallEnabled", true)
             val callEndedEnabled = automations.optBoolean("callEndedEnabled", true)
 
-            if (isMissed && !missedEnabled) {
-                Log.d("📞 BizSMS Receiver", "Missed call responder is disabled.")
-                return
-            }
-            if (!isMissed && isCompleted && !callEndedEnabled) {
-                Log.d("📞 BizSMS Receiver", "Post-call responder is disabled.")
+            if (isMissed) {
+                if (!missedEnabled) {
+                    Log.d("📞 BizSMS Receiver", "Missed call responder is disabled.")
+                    return
+                }
+            } else if (isAnswered) {
+                if (!callEndedEnabled) {
+                    Log.d("📞 BizSMS Receiver", "Post-call responder is disabled.")
+                    return
+                }
+            } else {
+                Log.d("📞 BizSMS Receiver", "Unrecognized call state (not missed or incoming answered). Skipping.")
                 return
             }
 
@@ -289,7 +308,7 @@ class CallReceiver : BroadcastReceiver() {
             val resolver = context.contentResolver
             val cursor = resolver.query(
                 CallLog.Calls.CONTENT_URI,
-                arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE),
+                arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE),
                 null,
                 null,
                 "${CallLog.Calls.DATE} DESC"
@@ -299,6 +318,13 @@ class CallReceiver : BroadcastReceiver() {
                 if (it.moveToFirst()) {
                     val number = it.getString(it.getColumnIndexOrThrow(CallLog.Calls.NUMBER))
                     val type = it.getInt(it.getColumnIndexOrThrow(CallLog.Calls.TYPE))
+                    val date = it.getLong(it.getColumnIndexOrThrow(CallLog.Calls.DATE))
+                    val now = System.currentTimeMillis()
+                    // Discard stale call logs older than 60 seconds
+                    if (now - date > 60000) {
+                        Log.d("📞 BizSMS Receiver", "CallLog entry is stale (${now - date}ms old). Discarding.")
+                        return null
+                    }
                     val typeStr = when (type) {
                         CallLog.Calls.INCOMING_TYPE -> "INCOMING"
                         CallLog.Calls.OUTGOING_TYPE -> "OUTGOING"

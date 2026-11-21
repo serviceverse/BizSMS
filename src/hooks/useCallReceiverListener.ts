@@ -133,8 +133,8 @@ export function useCallReceiverListener() {
             if (!number) {
               try {
                 const details = await CallModule.getLastCallDetails();
-                if (details?.number) {
-                  const type = details.type === "MISSED" ? "missed" : "completed";
+                if (details?.number && details.type !== "OUTGOING") {
+                  const type = details.type === "MISSED" || details.type === "REJECTED" ? "missed" : "completed";
                   await handleCallTrigger(details.number, type);
                 }
               } catch (e) {
@@ -284,6 +284,7 @@ export function useCallReceiverListener() {
       await doIncrement(currentAuto.selectedSimId, usedParts);
       await doAddLog({
         number: cleanPhone,
+        contactName: contactMatch?.name,
         message: finalMessage,
         status: "sent",
         parts: usedParts,
@@ -293,6 +294,7 @@ export function useCallReceiverListener() {
     } else {
       await doAddLog({
         number: cleanPhone,
+        contactName: contactMatch?.name,
         message: finalMessage,
         status: "failed",
         parts: usedParts,

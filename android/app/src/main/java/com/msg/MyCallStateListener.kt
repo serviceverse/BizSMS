@@ -28,23 +28,30 @@ class MyCallStateListener(
             }
             TelephonyManager.CALL_STATE_IDLE -> {
                 Log.d("📞", "Call ended or missed (idle)")
-                val lastCall = getLastCallDetails()
-                val number = lastCall?.first
-                val callType = lastCall?.second ?: "UNKNOWN"
+                val wasIncoming = isRinging
+                val wasCallAnswered = isRinging && isAnswered
+                val wasCallMissed = isRinging && !isAnswered
 
-                if (callType == "MISSED" || (isRinging && !isAnswered)) {
-                    Log.d("📞", "Emitting CallMissed for $number")
-                    onEvent("CallMissed", number)
-                } else if (callType == "INCOMING" || isAnswered) {
-                    Log.d("📞", "Emitting CallCompleted for $number")
-                    onEvent("CallCompleted", number)
-                }
-                
-                // Emitted for backward compatibility
-                onEvent("MissedOrEndedCall", number)
-
+                // Reset flags for subsequent calls
                 isRinging = false
                 isAnswered = false
+
+                // If phone went offhook without prior ringing, it was an OUTGOING call. Skip!
+                if (!wasIncoming) {
+                    Log.d("📞", "Outgoing call or non-incoming event. Skipping auto-reply.")
+                    return
+                }
+
+                val lastCall = getLastCallDetails()
+                val number = lastCall?.first
+
+                if (wasCallAnswered) {
+                    Log.d("📞", "Emitting CallCompleted for $number")
+                    onEvent("CallCompleted", number)
+                } else if (wasCallMissed) {
+                    Log.d("📞", "Emitting CallMissed for $number")
+                    onEvent("CallMissed", number)
+                }
             }
         }
     }
@@ -59,7 +66,7 @@ class MyCallStateListener(
             val cursor =
                     resolver.query(
                             CallLog.Calls.CONTENT_URI,
-                            arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE),
+                            arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE),
                             null,
                             null,
                             "${CallLog.Calls.DATE} DESC"
@@ -68,6 +75,13 @@ class MyCallStateListener(
                 if (it.moveToFirst()) {
                     val number = it.getString(it.getColumnIndexOrThrow(CallLog.Calls.NUMBER))
                     val type = it.getInt(it.getColumnIndexOrThrow(CallLog.Calls.TYPE))
+                    val date = it.getLong(it.getColumnIndexOrThrow(CallLog.Calls.DATE))
+                    val now = System.currentTimeMillis()
+                    // Discard stale call logs older than 60 seconds
+                    if (now - date > 60000) {
+                        Log.d("📞", "CallLog entry is stale (${now - date}ms old). Discarding.")
+                        return null
+                    }
                     val typeStr = when (type) {
                         CallLog.Calls.INCOMING_TYPE -> "INCOMING"
                         CallLog.Calls.OUTGOING_TYPE -> "OUTGOING"
