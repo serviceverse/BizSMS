@@ -2,9 +2,11 @@
 
   <!-- Core Internet & Network -->
   <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.VIBRATE" />
 
-  <!-- Notifications (Android 13+) -->
+  <!-- Notifications (Android 13+ & Incoming Call Full-Screen Alert) -->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
   <!-- Background Auto-Pilot & Phone Lock Execution -->
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -15,13 +17,33 @@
   <uses-permission android:name="android.permission.READ_PHONE_STATE" />
   <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
   <uses-permission android:name="android.permission.READ_CALL_LOG" />
+  <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
+  <uses-permission android:name="android.permission.CALL_PHONE" />
+  <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
   <!-- SMS Dispatch & Delivery Tracking -->
   <uses-permission android:name="android.permission.SEND_SMS" />
   <uses-permission android:name="android.permission.READ_SMS" />
+  <uses-permission android:name="android.permission.RECEIVE_SMS" />
+  <uses-permission android:name="android.permission.RECEIVE_MMS" />
 
   <!-- Contact Address Book (Read-only for customer name personalization) -->
   <uses-permission android:name="android.permission.READ_CONTACTS" />
+
+  <!-- Allow resolving WhatsApp / WhatsApp Business apps on Android 11+ -->
+  <queries>
+    <package android:name="com.whatsapp" />
+    <package android:name="com.whatsapp.w4b" />
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <data android:scheme="https" android:host="wa.me" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <data android:scheme="https" android:host="api.whatsapp.com" />
+    </intent>
+  </queries>
 
   <application
     android:name=".MainApplication"
@@ -42,6 +64,76 @@
       </intent-filter>
     </receiver>
 
+    <!-- In-Call Notification Action Receiver -->
+    <receiver android:name=".CallNotificationReceiver"
+      android:exported="false" />
+
+    <!-- Default SMS App Receivers & Service (Required for ROLE_SMS + 5-min Auto-Flush) -->
+    <receiver android:name=".SmsDeliverReceiver"
+      android:permission="android.permission.BROADCAST_SMS"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.provider.Telephony.SMS_DELIVER" />
+      </intent-filter>
+    </receiver>
+
+    <receiver android:name=".WapPushReceiver"
+      android:permission="android.permission.BROADCAST_WAP_PUSH"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.provider.Telephony.WAP_PUSH_DELIVER" />
+        <data android:mimeType="application/vnd.wap.mms-message" />
+      </intent-filter>
+    </receiver>
+
+    <service android:name=".HeadlessSmsSendService"
+      android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.RESPOND_VIA_MESSAGE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="sms" />
+        <data android:scheme="smsto" />
+        <data android:scheme="mms" />
+        <data android:scheme="mmsto" />
+      </intent-filter>
+    </service>
+
+    <receiver android:name=".FlushSmsReceiver"
+      android:exported="false" />
+
+    <!-- Android Telecom InCallService (Required for Default Phone App) -->
+    <service android:name=".BizInCallService"
+      android:permission="android.permission.BIND_INCALL_SERVICE"
+      android:exported="true">
+      <meta-data
+        android:name="android.telecom.IN_CALL_SERVICE_UI"
+        android:value="true" />
+      <intent-filter>
+        <action android:name="android.telecom.InCallService" />
+      </intent-filter>
+    </service>
+
+    <!-- Android Telecom CallScreeningService (Automatic Spam & Blocked-Call Rejection) -->
+    <service android:name=".BizCallScreeningService"
+      android:permission="android.permission.BIND_SCREENING_SERVICE"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.telecom.CallScreeningService" />
+      </intent-filter>
+    </service>
+
+    <!-- Full-Screen & Lock-Screen In-Call UI -->
+    <activity
+      android:name=".InCallActivity"
+      android:exported="false"
+      android:launchMode="singleTask"
+      android:excludeFromRecents="true"
+      android:showOnLockScreen="true"
+      android:turnScreenOn="true"
+      android:screenOrientation="portrait"
+      android:theme="@style/InCallTheme" />
+
     <activity
       android:name=".MainActivity"
       android:label="@string/app_name"
@@ -52,6 +144,27 @@
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.DIAL" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.DIAL" />
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="tel" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <action android:name="android.intent.action.SENDTO" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="sms" />
+        <data android:scheme="smsto" />
+        <data android:scheme="mms" />
+        <data android:scheme="mmsto" />
       </intent-filter>
     </activity>
   </application>

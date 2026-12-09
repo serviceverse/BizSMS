@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   StyleSheet,
@@ -39,7 +39,7 @@ import {
   UserPlus,
 } from 'lucide-react-native';
 import BrandLoader from '../components/BrandLoader';
-import { colors } from '../theme/theme';
+import { AppColorPalette, useAppTheme } from '../theme/theme';
 import {
   loginClient,
   registerClient,
@@ -63,6 +63,9 @@ export default function AuthGate({
   onAuthenticated,
   onClientLoaded,
 }: AuthGateProps) {
+  const { colors, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+
   // Screen mode: 'login' | 'register' | 'license'
   const [tab, setTab] = useState<string>('login');
   const [loading, setLoading] = useState(true);
@@ -339,7 +342,7 @@ export default function AuthGate({
               A Product of{' '}
               <Text style={styles.parentCompanyBold}>The Serviceverse</Text>
             </Text>
-            <ExternalLink color="#2563EB" size={12} />
+            <ExternalLink color={colors.primaryAccent} size={12} />
           </TouchableOpacity>
         </View>
 
@@ -349,7 +352,7 @@ export default function AuthGate({
           onPress={() => setServerModalVisible(true)}
           activeOpacity={0.7}
         >
-          <Server color="#2563EB" size={14} />
+          <Server color={colors.primaryAccent} size={14} />
           <Text style={styles.serverBarText} numberOfLines={1}>
             The Serviceverse Host:{' '}
             <Text style={styles.serverBarHost}>{currentSavedUrl}</Text>
@@ -371,7 +374,7 @@ export default function AuthGate({
               label: 'Sign In',
               icon: () => (
                 <LogIn
-                  color={tab === 'login' ? colors.primary : '#64748B'}
+                  color={tab === 'login' ? colors.textInverse : colors.textMuted}
                   size={16}
                 />
               ),
@@ -381,7 +384,7 @@ export default function AuthGate({
               label: 'Register Client',
               icon: () => (
                 <UserPlus
-                  color={tab === 'register' ? colors.primary : '#64748B'}
+                  color={tab === 'register' ? colors.textInverse : colors.textMuted}
                   size={16}
                 />
               ),
@@ -391,7 +394,7 @@ export default function AuthGate({
               label: 'Key',
               icon: () => (
                 <KeyRound
-                  color={tab === 'license' ? colors.primary : '#64748B'}
+                  color={tab === 'license' ? colors.textInverse : colors.textMuted}
                   size={16}
                 />
               ),
@@ -779,6 +782,7 @@ export default function AuthGate({
               onChangeText={setServerUrlState}
               autoCapitalize="none"
               keyboardType="url"
+              textColor={colors.textPrimary}
               style={styles.modalInput}
               outlineColor={colors.borderInput}
               activeOutlineColor={colors.primary}
@@ -811,7 +815,7 @@ export default function AuthGate({
               <Button
                 mode="text"
                 onPress={() => setServerModalVisible(false)}
-                textColor="#64748B"
+                textColor={colors.textMuted}
               >
                 Cancel
               </Button>
@@ -831,267 +835,272 @@ export default function AuthGate({
   );
 }
 
-const styles = StyleSheet.create({
-  outer: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
-  scrollContent: {
-    padding: 20,
-    paddingTop: 36,
-    paddingBottom: 24,
-  },
-  brandingHeader: {
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  logoBadge: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#00051B',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
-    elevation: 6,
-    shadowColor: '#2563EB',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    borderWidth: 2,
-    borderColor: '#3B82F6',
-    overflow: 'hidden',
-  },
-  logoImage: {
-    width: '100%',
-    height: '100%',
-  },
-  appName: {
-    fontSize: 26,
-    fontWeight: '900',
-    color: '#0F172A',
-    letterSpacing: 0.5,
-  },
-  appTagline: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
-    fontWeight: '500',
-  },
-  parentCompanyBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#EFF6FF',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 16,
-    marginTop: 8,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-  },
-  parentCompanyText: {
-    fontSize: 12,
-    color: '#1E40AF',
-  },
-  parentCompanyBold: {
-    fontWeight: '800',
-    color: '#2563EB',
-  },
-  serverBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#EEF2FF',
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#C7D2FE',
-    marginBottom: 14,
-    gap: 6,
-  },
-  serverBarText: {
-    flex: 1,
-    fontSize: 11,
-    color: '#3730A3',
-  },
-  serverBarHost: {
-    fontWeight: '700',
-    color: '#1E1B4B',
-  },
-  serverBarEdit: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#2563EB',
-    textDecorationLine: 'underline',
-  },
-  segment: {
-    marginBottom: 14,
-  },
-  card: {
-    padding: 8,
-    borderRadius: 18,
-    elevation: 4,
-    backgroundColor: '#FFFFFF',
-  },
-  cardTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  instructions: {
-    fontSize: 12,
-    color: '#64748B',
-    marginBottom: 14,
-    lineHeight: 17,
-  },
-  input: {
-    marginBottom: 10,
-    backgroundColor: '#FFFFFF',
-  },
-  button: {
-    marginTop: 6,
-    borderRadius: 10,
-    backgroundColor: '#2563EB',
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 12,
-    gap: 8,
-  },
-  errorBoxText: {
-    flex: 1,
-    color: '#B91C1C',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  successBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F0FDF4',
-    borderWidth: 1,
-    borderColor: '#BBF7D0',
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 12,
-    gap: 8,
-  },
-  successBoxText: {
-    flex: 1,
-    color: '#15803D',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  switchTabLink: {
-    marginTop: 14,
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  switchTabText: {
-    fontSize: 13,
-    color: '#64748B',
-  },
-  switchTabBold: {
-    color: '#2563EB',
-    fontWeight: '700',
-  },
-  footerNote: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 16,
-  },
-  footerNoteText: {
-    fontSize: 11,
-    color: '#64748B',
-  },
-  copyrightContainer: {
-    alignItems: 'center',
-    marginTop: 20,
-  },
-  websiteRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginBottom: 4,
-  },
-  websiteUrl: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#2563EB',
-  },
-  copyrightText: {
-    fontSize: 11,
-    color: '#94A3B8',
-    textAlign: 'center',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  modalContent: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    elevation: 10,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  modalSubtitle: {
-    fontSize: 12,
-    color: '#64748B',
-    marginBottom: 14,
-    lineHeight: 17,
-  },
-  modalInput: {
-    backgroundColor: '#FFFFFF',
-    marginBottom: 12,
-  },
-  quickPresetRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 18,
-  },
-  presetChip: {
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  presetChipText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#1D4ED8',
-  },
-  modalActionRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 8,
-  },
-});
+const createStyles = (c: AppColorPalette, isDark: boolean) =>
+  StyleSheet.create({
+    outer: {
+      flex: 1,
+      backgroundColor: c.bgCanvas,
+    },
+    scrollContent: {
+      padding: 20,
+      paddingTop: 36,
+      paddingBottom: 24,
+    },
+    brandingHeader: {
+      alignItems: 'center',
+      marginBottom: 16,
+    },
+    logoBadge: {
+      width: 72,
+      height: 72,
+      borderRadius: 36,
+      backgroundColor: '#00051B',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 10,
+      elevation: 6,
+      shadowColor: '#2563EB',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.35,
+      shadowRadius: 8,
+      borderWidth: 2,
+      borderColor: '#3B82F6',
+      overflow: 'hidden',
+    },
+    logoImage: {
+      width: '100%',
+      height: '100%',
+    },
+    appName: {
+      fontSize: 26,
+      fontWeight: '900',
+      color: c.textPrimary,
+      letterSpacing: 0.5,
+    },
+    appTagline: {
+      fontSize: 12,
+      color: c.textMuted,
+      marginTop: 2,
+      fontWeight: '500',
+    },
+    parentCompanyBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: c.primaryLight,
+      paddingHorizontal: 12,
+      paddingVertical: 5,
+      borderRadius: 16,
+      marginTop: 8,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+    },
+    parentCompanyText: {
+      fontSize: 12,
+      color: c.primaryDark,
+    },
+    parentCompanyBold: {
+      fontWeight: '800',
+      color: c.primaryAccent,
+    },
+    serverBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: c.primaryLight,
+      paddingVertical: 7,
+      paddingHorizontal: 12,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      marginBottom: 14,
+      gap: 6,
+    },
+    serverBarText: {
+      flex: 1,
+      fontSize: 11,
+      color: c.textSecondary,
+    },
+    serverBarHost: {
+      fontWeight: '700',
+      color: c.textPrimary,
+    },
+    serverBarEdit: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: c.primaryAccent,
+      textDecorationLine: 'underline',
+    },
+    segment: {
+      marginBottom: 14,
+    },
+    card: {
+      padding: 8,
+      borderRadius: 18,
+      elevation: 2,
+      backgroundColor: c.bgCard,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    cardTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginBottom: 4,
+    },
+    title: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: c.textPrimary,
+    },
+    instructions: {
+      fontSize: 12,
+      color: c.textMuted,
+      marginBottom: 14,
+      lineHeight: 17,
+    },
+    input: {
+      marginBottom: 10,
+      backgroundColor: c.bgInput,
+    },
+    button: {
+      marginTop: 6,
+      borderRadius: 10,
+      backgroundColor: c.primary,
+    },
+    errorBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: c.dangerBg,
+      borderWidth: 1,
+      borderColor: c.dangerBorder,
+      borderRadius: 10,
+      padding: 10,
+      marginBottom: 12,
+      gap: 8,
+    },
+    errorBoxText: {
+      flex: 1,
+      color: c.dangerText,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    successBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: c.successBg,
+      borderWidth: 1,
+      borderColor: c.successBorder,
+      borderRadius: 10,
+      padding: 10,
+      marginBottom: 12,
+      gap: 8,
+    },
+    successBoxText: {
+      flex: 1,
+      color: c.successText,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    switchTabLink: {
+      marginTop: 14,
+      alignItems: 'center',
+      paddingVertical: 4,
+    },
+    switchTabText: {
+      fontSize: 13,
+      color: c.textMuted,
+    },
+    switchTabBold: {
+      color: c.primaryAccent,
+      fontWeight: '700',
+    },
+    footerNote: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      marginTop: 16,
+    },
+    footerNoteText: {
+      fontSize: 11,
+      color: c.textMuted,
+    },
+    copyrightContainer: {
+      alignItems: 'center',
+      marginTop: 20,
+    },
+    websiteRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      marginBottom: 4,
+    },
+    websiteUrl: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: c.primaryAccent,
+    },
+    copyrightText: {
+      fontSize: 11,
+      color: c.textPlaceholder,
+      textAlign: 'center',
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: isDark ? 'rgba(0,0,0,0.72)' : 'rgba(0,0,0,0.5)',
+      justifyContent: 'center',
+      padding: 20,
+    },
+    modalContent: {
+      backgroundColor: c.bgCard,
+      borderRadius: 16,
+      padding: 20,
+      elevation: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginBottom: 8,
+    },
+    modalTitle: {
+      fontSize: 18,
+      fontWeight: '800',
+      color: c.textPrimary,
+    },
+    modalSubtitle: {
+      fontSize: 12,
+      color: c.textMuted,
+      marginBottom: 14,
+      lineHeight: 17,
+    },
+    modalInput: {
+      backgroundColor: c.bgInput,
+      marginBottom: 12,
+    },
+    quickPresetRow: {
+      flexDirection: 'row',
+      gap: 8,
+      marginBottom: 18,
+    },
+    presetChip: {
+      backgroundColor: c.primaryLight,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 8,
+    },
+    presetChipText: {
+      fontSize: 11,
+      fontWeight: '600',
+      color: c.primaryDark,
+    },
+    modalActionRow: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      gap: 8,
+    },
+  });

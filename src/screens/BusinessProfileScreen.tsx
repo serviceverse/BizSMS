@@ -1,4 +1,4 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useState, useMemo } from 'react';
 import {
   View,
   ScrollView,
@@ -38,13 +38,15 @@ import {
   CheckCircle,
 } from 'lucide-react-native';
 import { AppContext, BusinessProfile } from '../context/AppContext';
-import { colors } from '../theme/theme';
+import { useAppTheme, AppColorPalette } from '../theme/theme';
 
 export default function BusinessProfileScreen({
   navigation,
 }: {
   navigation: any;
 }) {
+  const { colors, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {
     profile,
     updateProfile,
@@ -144,6 +146,7 @@ export default function BusinessProfileScreen({
             title="Business Profile & Card"
             subtitle="Your digital brand identity"
             titleStyle={styles.headerTitle}
+            subtitleStyle={{ color: colors.textMuted }}
           />
           <Button
             mode="contained"
@@ -244,8 +247,12 @@ export default function BusinessProfileScreen({
                     onPress={() => setCategory(cat)}
                     style={[
                       styles.categoryChip,
-                      category === cat && { backgroundColor: '#DBEAFE' },
+                      category === cat && { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
                     ]}
+                    textStyle={{
+                      color: category === cat ? colors.textInverse : colors.textSecondary,
+                      fontWeight: category === cat ? '700' : '500',
+                    }}
                   >
                     {cat}
                   </Chip>
@@ -308,7 +315,7 @@ export default function BusinessProfileScreen({
                   <Text
                     style={{
                       fontSize: 12,
-                      color: '#2563EB',
+                      color: colors.primary,
                       fontWeight: '600',
                     }}
                   >
@@ -367,7 +374,7 @@ export default function BusinessProfileScreen({
                   <Text
                     style={[
                       styles.systemDesc,
-                      { color: '#2563EB', fontWeight: '700' },
+                      { color: colors.primary, fontWeight: '700' },
                     ]}
                   >
                     {selectedSim
@@ -399,7 +406,7 @@ export default function BusinessProfileScreen({
                   mode="contained"
                   icon={() => <FileText color="white" size={14} />}
                   onPress={() => navigation.navigate('Logs')}
-                  buttonColor={colors.textPrimary}
+                  buttonColor={isDark ? colors.primary : colors.textPrimary}
                   textColor="#FFFFFF"
                   style={{ borderRadius: 8 }}
                   compact
@@ -437,7 +444,7 @@ export default function BusinessProfileScreen({
                   </Text>
                 </View>
                 <View style={styles.statusPill}>
-                  <CheckCircle color="#16A34A" size={14} />
+                  <CheckCircle color={colors.success} size={14} />
                   <Text style={styles.statusPillText}>Active</Text>
                 </View>
               </View>
@@ -472,20 +479,20 @@ export default function BusinessProfileScreen({
               <View style={styles.clientActionsRow}>
                 <Button
                   mode="outlined"
-                  icon={() => <RefreshCw color="#2563EB" size={14} />}
+                  icon={() => <RefreshCw color={colors.primary} size={14} />}
                   onPress={handleVerifyStatus}
                   loading={checkingStatus}
                   disabled={checkingStatus}
-                  textColor="#2563EB"
+                  textColor={colors.primary}
                   style={styles.clientVerifyBtn}
                 >
                   Verify Status
                 </Button>
                 <Button
                   mode="outlined"
-                  icon={() => <LogOut color="#DC2626" size={14} />}
+                  icon={() => <LogOut color={colors.danger} size={14} />}
                   onPress={handleLogout}
-                  textColor="#DC2626"
+                  textColor={colors.danger}
                   style={styles.clientLogoutBtn}
                 >
                   Sign Out
@@ -532,9 +539,9 @@ export default function BusinessProfileScreen({
                 onPress={() => Linking.openURL('https://theserviceverse.com')}
                 activeOpacity={0.8}
               >
-                <Globe color="#2563EB" size={14} />
+                <Globe color={colors.primary} size={14} />
                 <Text style={styles.websiteBtnText}>theserviceverse.com</Text>
-                <ExternalLink color="#2563EB" size={12} />
+                <ExternalLink color={colors.primary} size={12} />
               </TouchableOpacity>
 
               <Text style={styles.copyrightText}>
@@ -553,279 +560,290 @@ export default function BusinessProfileScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
-  header: {
-    backgroundColor: '#FFFFFF',
-    elevation: 2,
-    paddingHorizontal: 12,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  saveHeaderBtn: {
-    backgroundColor: '#2563EB',
-    borderRadius: 8,
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  successBanner: {
-    backgroundColor: '#DCFCE7',
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#86EFAC',
-  },
-  successText: {
-    color: '#166534',
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  sectionHeader: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#475569',
-    marginBottom: 10,
-    marginTop: 6,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  visitingCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 18,
-    elevation: 4,
-    marginBottom: 18,
-    overflow: 'hidden',
-  },
-  cardHeaderStrip: {
-    backgroundColor: '#0F172A',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  cardCategoryBadge: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#60A5FA',
-    letterSpacing: 0.5,
-  },
-  cardBody: {
-    padding: 16,
-  },
-  cardBusinessName: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-  cardTagline: {
-    fontSize: 12,
-    color: '#94A3B8',
-    marginTop: 3,
-  },
-  cardOwnerName: {
-    fontSize: 13,
-    color: '#CBD5E1',
-    marginTop: 8,
-    fontWeight: '600',
-  },
-  cardActionsRow: {
-    gap: 6,
-  },
-  cardActionItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  cardActionText: {
-    fontSize: 12,
-    color: '#E2E8F0',
-  },
-  formCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    elevation: 2,
-    marginBottom: 16,
-  },
-  inputLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#475569',
-    marginBottom: 8,
-  },
-  categoryChip: {
-    marginRight: 8,
-    backgroundColor: '#F1F5F9',
-  },
-  input: {
-    marginBottom: 12,
-    backgroundColor: '#FFFFFF',
-  },
-  systemRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  systemTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  systemDesc: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  saveBottomBtn: {
-    backgroundColor: '#2563EB',
-    borderRadius: 12,
-    marginTop: 8,
-  },
-  companyCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    marginTop: 20,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  companyHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  companyLogoBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#00051B',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#3B82F6',
-    overflow: 'hidden',
-  },
-  companyLogoImg: {
-    width: '100%',
-    height: '100%',
-  },
-  companyProductName: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  companyProductTag: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  companyDetailRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  companyDetailLabel: {
-    fontSize: 12,
-    color: '#64748B',
-    fontWeight: '500',
-  },
-  companyDetailValue: {
-    fontSize: 12,
-    color: '#1E293B',
-    fontWeight: '700',
-  },
-  websiteBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#EFF6FF',
-    paddingVertical: 9,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    marginTop: 6,
-    marginBottom: 12,
-  },
-  websiteBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#2563EB',
-  },
-  copyrightText: {
-    fontSize: 11,
-    color: '#64748B',
-    textAlign: 'center',
-    fontWeight: '600',
-  },
-  licenseNotice: {
-    fontSize: 10,
-    color: '#94A3B8',
-    textAlign: 'center',
-    marginTop: 4,
-    lineHeight: 14,
-  },
-  clientAccountCard: {
-    borderRadius: 16,
-    marginTop: 20,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    backgroundColor: '#F8FAFC',
-  },
-  clientCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  clientCardTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#1E3A8A',
-  },
-  clientCardSubtitle: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  statusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#DCFCE7',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#86EFAC',
-  },
-  statusPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#15803D',
-  },
-  clientActionsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 12,
-  },
-  clientVerifyBtn: {
-    flex: 1,
-    borderRadius: 8,
-    borderColor: '#93C5FD',
-  },
-  clientLogoutBtn: {
-    flex: 1,
-    borderRadius: 8,
-    borderColor: '#FCA5A5',
-  },
-});
+const createStyles = (c: AppColorPalette, isDark: boolean) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: c.bgCanvas,
+    },
+    header: {
+      backgroundColor: c.bgCanvas,
+      elevation: 0,
+      paddingHorizontal: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    headerTitle: {
+      fontSize: 18,
+      fontWeight: '700',
+      color: c.textPrimary,
+    },
+    saveHeaderBtn: {
+      backgroundColor: c.primary,
+      borderRadius: 8,
+    },
+    scrollContent: {
+      padding: 16,
+      paddingBottom: 40,
+    },
+    successBanner: {
+      backgroundColor: c.successBg,
+      padding: 12,
+      borderRadius: 10,
+      marginBottom: 14,
+      borderWidth: 1,
+      borderColor: c.successBorder,
+    },
+    successText: {
+      color: c.successText,
+      fontWeight: '700',
+      textAlign: 'center',
+    },
+    sectionHeader: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: c.textSecondary,
+      marginBottom: 10,
+      marginTop: 6,
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
+    },
+    visitingCard: {
+      backgroundColor: '#0A0A0A',
+      borderRadius: 18,
+      elevation: 2,
+      marginBottom: 18,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: isDark ? c.border : '#000000',
+    },
+    cardHeaderStrip: {
+      backgroundColor: '#000000',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: 'rgba(255,255,255,0.25)',
+    },
+    cardCategoryBadge: {
+      fontSize: 11,
+      fontWeight: '800',
+      color: '#60A5FA',
+      letterSpacing: 0.5,
+    },
+    cardBody: {
+      padding: 16,
+    },
+    cardBusinessName: {
+      fontSize: 20,
+      fontWeight: '800',
+      color: '#FFFFFF',
+    },
+    cardTagline: {
+      fontSize: 12,
+      color: '#94A3B8',
+      marginTop: 3,
+    },
+    cardOwnerName: {
+      fontSize: 13,
+      color: '#CBD5E1',
+      marginTop: 8,
+      fontWeight: '600',
+    },
+    cardActionsRow: {
+      gap: 6,
+    },
+    cardActionItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    cardActionText: {
+      fontSize: 12,
+      color: '#E2E8F0',
+    },
+    formCard: {
+      backgroundColor: c.bgCard,
+      borderRadius: 16,
+      elevation: 1,
+      marginBottom: 16,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    inputLabel: {
+      fontSize: 12,
+      fontWeight: '700',
+      color: c.textSecondary,
+      marginBottom: 8,
+    },
+    categoryChip: {
+      marginRight: 8,
+      backgroundColor: c.bgCardSubtle,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    input: {
+      marginBottom: 12,
+      backgroundColor: c.bgInput,
+    },
+    systemRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    systemTitle: {
+      fontSize: 14,
+      fontWeight: '700',
+      color: c.textPrimary,
+    },
+    systemDesc: {
+      fontSize: 11,
+      color: c.textMuted,
+      marginTop: 2,
+    },
+    saveBottomBtn: {
+      backgroundColor: c.primary,
+      borderRadius: 12,
+      marginTop: 8,
+    },
+    companyCard: {
+      backgroundColor: c.bgCard,
+      borderRadius: 16,
+      marginTop: 20,
+      elevation: 2,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    companyHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    companyLogoBadge: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: '#00051B',
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 1.5,
+      borderColor: '#3B82F6',
+      overflow: 'hidden',
+    },
+    companyLogoImg: {
+      width: '100%',
+      height: '100%',
+    },
+    companyProductName: {
+      fontSize: 16,
+      fontWeight: '800',
+      color: c.textPrimary,
+    },
+    companyProductTag: {
+      fontSize: 11,
+      color: c.textMuted,
+      marginTop: 2,
+    },
+    companyDetailRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 8,
+    },
+    companyDetailLabel: {
+      fontSize: 12,
+      color: c.textMuted,
+      fontWeight: '500',
+    },
+    companyDetailValue: {
+      fontSize: 12,
+      color: c.textPrimary,
+      fontWeight: '700',
+    },
+    websiteBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      backgroundColor: c.primaryLight,
+      paddingVertical: 9,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      marginTop: 6,
+      marginBottom: 12,
+    },
+    websiteBtnText: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: c.primary,
+    },
+    copyrightText: {
+      fontSize: 11,
+      color: c.textMuted,
+      textAlign: 'center',
+      fontWeight: '600',
+    },
+    licenseNotice: {
+      fontSize: 10,
+      color: c.textPlaceholder,
+      textAlign: 'center',
+      marginTop: 4,
+      lineHeight: 14,
+    },
+    clientAccountCard: {
+      borderRadius: 16,
+      marginTop: 20,
+      elevation: 2,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      backgroundColor: c.bgCardSubtle,
+    },
+    clientCardHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    clientCardTitle: {
+      fontSize: 15,
+      fontWeight: '800',
+      color: c.primary,
+    },
+    clientCardSubtitle: {
+      fontSize: 12,
+      color: c.textMuted,
+      marginTop: 2,
+    },
+    statusPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: c.successBg,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.successBorder,
+    },
+    statusPillText: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: c.successText,
+    },
+    clientActionsRow: {
+      flexDirection: 'row',
+      gap: 8,
+      marginTop: 12,
+    },
+    clientVerifyBtn: {
+      flex: 1,
+      borderRadius: 8,
+      borderColor: c.primaryBorder,
+    },
+    clientLogoutBtn: {
+      flex: 1,
+      borderRadius: 8,
+      borderColor: c.dangerBorder,
+    },
+  });

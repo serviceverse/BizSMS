@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -28,6 +28,7 @@ import {
   RichFormatStyle,
 } from "../utils/richTextFormatter";
 import { calculateSmsParts } from "../services/smsService";
+import { AppColorPalette, useAppTheme } from "../theme/theme";
 
 interface RichTextEditorProps {
   value: string;
@@ -51,8 +52,10 @@ export default function RichTextEditor({
   ],
   placeholder = "Write your broadcast message here... Use Bold & Italic tools above to customize text!",
   minHeight = 120,
-  previewSample,
 }: RichTextEditorProps) {
+  const { colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const [selection, setSelection] = useState<{ start: number; end: number }>({
     start: 0,
     end: 0,
@@ -84,59 +87,53 @@ export default function RichTextEditor({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.toolbarScroll}
         >
-          {/* Bold Tool */}
           <TouchableOpacity
             style={[styles.toolBtn, styles.toolBtnActive]}
             onPress={() => handleFormat("bold")}
             activeOpacity={0.7}
           >
-            <Bold color="#1E3A8A" size={16} />
+            <Bold color={colors.primaryDark} size={16} />
             <Text style={styles.toolBtnTextBold}>Bold</Text>
           </TouchableOpacity>
 
-          {/* Italic Tool */}
           <TouchableOpacity
             style={styles.toolBtn}
             onPress={() => handleFormat("italic")}
             activeOpacity={0.7}
           >
-            <Italic color="#334155" size={15} />
+            <Italic color={colors.textSecondary} size={15} />
             <Text style={styles.toolBtnTextItalic}>Italic</Text>
           </TouchableOpacity>
 
-          {/* Monospace Tool */}
           <TouchableOpacity
             style={styles.toolBtn}
             onPress={() => handleFormat("mono")}
             activeOpacity={0.7}
           >
-            <Code color="#334155" size={15} />
+            <Code color={colors.textSecondary} size={15} />
             <Text style={styles.toolBtnTextMono}>Code</Text>
           </TouchableOpacity>
 
-          {/* UPPERCASE Tool */}
           <TouchableOpacity
             style={styles.toolBtn}
             onPress={() => handleFormat("upper")}
             activeOpacity={0.7}
           >
-            <Type color="#334155" size={15} />
+            <Type color={colors.textSecondary} size={15} />
             <Text style={styles.toolBtnText}>CAPS</Text>
           </TouchableOpacity>
 
-          {/* Revert / Normal Text */}
           <TouchableOpacity
             style={styles.toolBtn}
             onPress={() => handleFormat("normal")}
             activeOpacity={0.7}
           >
-            <RotateCcw color="#64748B" size={14} />
+            <RotateCcw color={colors.textMuted} size={14} />
             <Text style={styles.toolBtnText}>Plain</Text>
           </TouchableOpacity>
 
           <View style={styles.toolbarDivider} />
 
-          {/* Bullet List helper */}
           <TouchableOpacity
             style={styles.toolIconBtn}
             onPress={() => handleInsert("\n• ")}
@@ -145,17 +142,15 @@ export default function RichTextEditor({
             <Text style={styles.bulletText}>• List</Text>
           </TouchableOpacity>
 
-          {/* Checkmark helper */}
           <TouchableOpacity
             style={styles.toolIconBtn}
             onPress={() => handleInsert("\n✓ ")}
             activeOpacity={0.7}
           >
-            <Check color="#16A34A" size={14} />
-            <Text style={[styles.toolBtnText, { color: "#16A34A" }]}>Check</Text>
+            <Check color={colors.successText} size={14} />
+            <Text style={[styles.toolBtnText, { color: colors.successText }]}>Check</Text>
           </TouchableOpacity>
 
-          {/* Dividers Tray Toggle */}
           <TouchableOpacity
             style={[styles.toolBtn, showDividers && styles.toolBtnSelected]}
             onPress={() => {
@@ -165,11 +160,10 @@ export default function RichTextEditor({
             }}
             activeOpacity={0.7}
           >
-            <Minus color="#334155" size={14} />
+            <Minus color={colors.textSecondary} size={14} />
             <Text style={styles.toolBtnText}>Line</Text>
           </TouchableOpacity>
 
-          {/* Headlines Tray Toggle */}
           <TouchableOpacity
             style={[styles.toolBtn, showHeadlines && styles.toolBtnSelected]}
             onPress={() => {
@@ -179,11 +173,10 @@ export default function RichTextEditor({
             }}
             activeOpacity={0.7}
           >
-            <Sparkles color="#D97706" size={14} />
-            <Text style={[styles.toolBtnText, { color: "#B45309" }]}>Headlines</Text>
+            <Sparkles color={colors.warning} size={14} />
+            <Text style={[styles.toolBtnText, { color: colors.warningText }]}>Headlines</Text>
           </TouchableOpacity>
 
-          {/* Emoji Tray Toggle */}
           <TouchableOpacity
             style={[styles.toolBtn, showEmojis && styles.toolBtnSelected]}
             onPress={() => {
@@ -193,13 +186,12 @@ export default function RichTextEditor({
             }}
             activeOpacity={0.7}
           >
-            <Smile color="#2563EB" size={15} />
-            <Text style={[styles.toolBtnText, { color: "#2563EB" }]}>Emoji</Text>
+            <Smile color={colors.primary} size={15} />
+            <Text style={[styles.toolBtnText, { color: colors.primary }]}>Emoji</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
 
-      {/* Expandable Promotional Headlines Tray */}
       {showHeadlines && (
         <View style={styles.drawerContainer}>
           <Text style={styles.drawerTitle}>⚡ 1-Tap Bold Headlines:</Text>
@@ -220,7 +212,6 @@ export default function RichTextEditor({
         </View>
       )}
 
-      {/* Expandable Dividers Tray */}
       {showDividers && (
         <View style={styles.drawerContainer}>
           <Text style={styles.drawerTitle}>📐 Format Dividers:</Text>
@@ -241,7 +232,6 @@ export default function RichTextEditor({
         </View>
       )}
 
-      {/* Expandable Emojis Tray */}
       {showEmojis && (
         <View style={styles.drawerContainer}>
           <Text style={styles.drawerTitle}>😃 Business Emojis:</Text>
@@ -259,31 +249,29 @@ export default function RichTextEditor({
         </View>
       )}
 
-      {/* Main Rich Text Input */}
       <View style={[styles.inputWrapper, { minHeight }]}>
         <TextInput
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor="#94A3B8"
+          placeholderTextColor={colors.textPlaceholder}
           multiline
           textAlignVertical="top"
           onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
-          style={[styles.textInput, { minHeight, color: "#0F172A" }]}
+          style={[styles.textInput, { minHeight, color: colors.textPrimary }]}
         />
       </View>
 
-      {/* Character & Segment Counter Bar */}
       <View style={styles.metricsBar}>
-        <Text style={[styles.metricsText, smsMetrics.parts > 1 && { color: "#D97706" }]}>
-          📏 {smsMetrics.charCount} chars • {smsMetrics.parts} {smsMetrics.parts === 1 ? "part" : "parts"} {smsMetrics.isUnicode ? "(Unicode/Styled/Emoji)" : "(Standard GSM)"}
+        <Text style={[styles.metricsText, smsMetrics.parts > 1 && { color: colors.warning }]}>
+          📏 {smsMetrics.charCount} chars • {smsMetrics.parts} {smsMetrics.parts === 1 ? "part" : "parts"}{" "}
+          {smsMetrics.isUnicode ? "(Unicode/Styled/Emoji)" : "(Standard GSM)"}
         </Text>
-        <Text style={[styles.metricsStatus, smsMetrics.parts > 1 ? { color: "#D97706" } : { color: "#16A34A" }]}>
+        <Text style={[styles.metricsStatus, smsMetrics.parts > 1 ? { color: colors.warning } : { color: colors.successText }]}>
           {smsMetrics.parts > 1 ? `⚠️ Multi-part (${smsMetrics.parts} segments)` : "✓ Single Segment"}
         </Text>
       </View>
 
-      {/* Insert Dynamic Variables */}
       <View style={styles.tagsSection}>
         <Text style={styles.tagsLabel}>Insert Dynamic Tags:</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }}>
@@ -303,195 +291,196 @@ export default function RichTextEditor({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    marginVertical: 4,
-    borderRadius: 14,
-    backgroundColor: "#F8FAFC",
-    borderWidth: 1,
-    borderColor: "#CBD5E1",
-    overflow: "hidden",
-  },
-  toolbar: {
-    backgroundColor: "#F1F5F9",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-  },
-  toolbarScroll: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  toolBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  toolBtnActive: {
-    backgroundColor: "#EFF6FF",
-    borderColor: "#BFDBFE",
-  },
-  toolBtnSelected: {
-    backgroundColor: "#FEF3C7",
-    borderColor: "#FDE68A",
-  },
-  toolBtnText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#334155",
-  },
-  toolBtnTextBold: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: "#1E3A8A",
-  },
-  toolBtnTextItalic: {
-    fontSize: 12,
-    fontWeight: "600",
-    fontStyle: "italic",
-    color: "#334155",
-  },
-  toolBtnTextMono: {
-    fontSize: 12,
-    fontWeight: "600",
-    fontFamily: Platform.OS === "android" ? "monospace" : "Menlo",
-    color: "#334155",
-  },
-  toolIconBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  bulletText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#334155",
-  },
-  toolbarDivider: {
-    width: 1,
-    height: 20,
-    backgroundColor: "#CBD5E1",
-    marginHorizontal: 4,
-  },
-  drawerContainer: {
-    backgroundColor: "#FFFFFF",
-    padding: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E2E8F0",
-  },
-  drawerTitle: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#64748B",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  drawerChip: {
-    backgroundColor: "#FEF3C7",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    marginRight: 6,
-    borderWidth: 1,
-    borderColor: "#FDE68A",
-  },
-  drawerChipText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#92400E",
-  },
-  dividerChip: {
-    backgroundColor: "#F1F5F9",
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 6,
-    marginRight: 6,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  dividerChipText: {
-    fontSize: 11,
-    color: "#475569",
-    fontFamily: Platform.OS === "android" ? "monospace" : "Menlo",
-  },
-  emojiBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    backgroundColor: "#EFF6FF",
-    borderRadius: 6,
-    marginRight: 4,
-  },
-  emojiText: {
-    fontSize: 18,
-  },
-  inputWrapper: {
-    backgroundColor: "#FFFFFF",
-    padding: 10,
-  },
-  textInput: {
-    fontSize: 14,
-    color: "#0F172A",
-    lineHeight: 22,
-    padding: 0,
-  },
-  metricsBar: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: "#F8FAFC",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderTopWidth: 1,
-    borderTopColor: "#E2E8F0",
-  },
-  metricsText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#64748B",
-  },
-  metricsStatus: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  tagsSection: {
-    backgroundColor: "#F1F5F9",
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: "#E2E8F0",
-  },
-  tagsLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#475569",
-    textTransform: "uppercase",
-  },
-  tagBadge: {
-    backgroundColor: "#DBEAFE",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    marginRight: 6,
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-  },
-  tagText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#1E40AF",
-  },
-});
+const createStyles = (c: AppColorPalette) =>
+  StyleSheet.create({
+    container: {
+      marginVertical: 4,
+      borderRadius: 14,
+      backgroundColor: c.bgCanvas,
+      borderWidth: 1,
+      borderColor: c.borderInput,
+      overflow: "hidden",
+    },
+    toolbar: {
+      backgroundColor: c.bgCardSubtle,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+      paddingVertical: 6,
+      paddingHorizontal: 8,
+    },
+    toolbarScroll: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    toolBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: c.bgCard,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    toolBtnActive: {
+      backgroundColor: c.primaryLight,
+      borderColor: c.primaryBorder,
+    },
+    toolBtnSelected: {
+      backgroundColor: c.warningBg,
+      borderColor: c.warningBorder,
+    },
+    toolBtnText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: c.textSecondary,
+    },
+    toolBtnTextBold: {
+      fontSize: 12,
+      fontWeight: "800",
+      color: c.primaryDark,
+    },
+    toolBtnTextItalic: {
+      fontSize: 12,
+      fontWeight: "600",
+      fontStyle: "italic",
+      color: c.textSecondary,
+    },
+    toolBtnTextMono: {
+      fontSize: 12,
+      fontWeight: "600",
+      fontFamily: Platform.OS === "android" ? "monospace" : "Menlo",
+      color: c.textSecondary,
+    },
+    toolIconBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      backgroundColor: c.bgCard,
+      paddingHorizontal: 8,
+      paddingVertical: 6,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    bulletText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: c.textSecondary,
+    },
+    toolbarDivider: {
+      width: 1,
+      height: 20,
+      backgroundColor: c.borderInput,
+      marginHorizontal: 4,
+    },
+    drawerContainer: {
+      backgroundColor: c.bgCard,
+      padding: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    drawerTitle: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: c.textMuted,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+    drawerChip: {
+      backgroundColor: c.warningBg,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: 8,
+      marginRight: 6,
+      borderWidth: 1,
+      borderColor: c.warningBorder,
+    },
+    drawerChipText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: c.warningText,
+    },
+    dividerChip: {
+      backgroundColor: c.bgCardSubtle,
+      paddingHorizontal: 8,
+      paddingVertical: 5,
+      borderRadius: 6,
+      marginRight: 6,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    dividerChipText: {
+      fontSize: 11,
+      color: c.textSecondary,
+      fontFamily: Platform.OS === "android" ? "monospace" : "Menlo",
+    },
+    emojiBtn: {
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      backgroundColor: c.primaryLight,
+      borderRadius: 6,
+      marginRight: 4,
+    },
+    emojiText: {
+      fontSize: 18,
+    },
+    inputWrapper: {
+      backgroundColor: c.bgInput,
+      padding: 10,
+    },
+    textInput: {
+      fontSize: 14,
+      color: c.textPrimary,
+      lineHeight: 22,
+      padding: 0,
+    },
+    metricsBar: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      backgroundColor: c.bgCanvas,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    metricsText: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: c.textMuted,
+    },
+    metricsStatus: {
+      fontSize: 11,
+      fontWeight: "700",
+    },
+    tagsSection: {
+      backgroundColor: c.bgCardSubtle,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+    },
+    tagsLabel: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: c.textSecondary,
+      textTransform: "uppercase",
+    },
+    tagBadge: {
+      backgroundColor: c.primaryLight,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 6,
+      marginRight: 6,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+    },
+    tagText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: c.primaryDark,
+    },
+  });

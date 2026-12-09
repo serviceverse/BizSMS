@@ -1,21 +1,42 @@
-import React, { useContext, useState, useEffect } from "react";
+import React, { useContext, useState, useEffect, useMemo } from "react";
 import { View, ScrollView, FlatList, TouchableOpacity, StyleSheet } from "react-native";
 import { AppContext } from "../context/AppContext";
 import { Text, Appbar, Chip, Searchbar, Button } from "react-native-paper";
-import { Ban, Check, RefreshCw, Users, ShieldAlert, Star, Search, X } from "lucide-react-native";
-import { colors } from "../theme/theme";
+import {
+  Ban,
+  Check,
+  Phone,
+  RefreshCw,
+  Users,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldOff,
+  Star,
+  Search,
+  X,
+} from "lucide-react-native";
+import { useAppTheme, AppColorPalette } from "../theme/theme";
 
 export default function ContactsScreen() {
+  const { colors, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {
     contacts,
     blockContact,
     unblockContact,
+    blockSpamContact,
+    unblockSpamContact,
+    isCallScreeningEnabled,
+    promptCallScreening,
     refreshContacts,
     toggleFavoriteContact,
+    placeCall,
   } = useContext(AppContext);
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<"all" | "favorites" | "active" | "blocked">("all");
+  const [activeTab, setActiveTab] = useState<
+    "all" | "favorites" | "active" | "blocked" | "spam"
+  >("all");
   const [filteredContacts, setFilteredContacts] = useState(contacts);
 
   useEffect(() => {
@@ -30,9 +51,11 @@ export default function ContactsScreen() {
     if (activeTab === "favorites") {
       list = list.filter((c) => c.favorite && !c.blocked);
     } else if (activeTab === "active") {
-      list = list.filter((c) => !c.blocked);
+      list = list.filter((c) => !c.blocked && !c.callBlocked);
     } else if (activeTab === "blocked") {
       list = list.filter((c) => c.blocked);
+    } else if (activeTab === "spam") {
+      list = list.filter((c) => c.callBlocked);
     }
 
     if (searchQuery.trim()) {
@@ -48,18 +71,20 @@ export default function ContactsScreen() {
   }, [searchQuery, activeTab, contacts]);
 
   const blockedCount = contacts.filter((c) => c.blocked).length;
+  const spamCount = contacts.filter((c) => c.callBlocked).length;
   const favoriteCount = contacts.filter((c) => c.favorite && !c.blocked).length;
 
   return (
     <View style={styles.container}>
       <Appbar.Header style={styles.header}>
         <Appbar.Content
-          title="Contacts & Exclusion"
-          subtitle={`${contacts.length} synced contacts • ${favoriteCount} favorites`}
+          title="Contacts & Screening"
+          subtitle={`${contacts.length} contacts • ${spamCount} spam blocked • ${favoriteCount} favs`}
           titleStyle={styles.headerTitle}
+          subtitleStyle={{ color: colors.textMuted }}
         />
         <TouchableOpacity style={styles.headerBtn} onPress={refreshContacts}>
-          <RefreshCw color="#2563EB" size={20} />
+          <RefreshCw color={colors.primary} size={20} />
         </TouchableOpacity>
       </Appbar.Header>
 
@@ -72,7 +97,7 @@ export default function ContactsScreen() {
           style={styles.searchbar}
           inputStyle={{ fontSize: 13, color: colors.textPrimary }}
           icon={() => <Search size={18} color={colors.primary} />}
-          clearIcon={() => <X size={16} color="#94A3B8" />}
+          clearIcon={() => <X size={16} color={colors.textPlaceholder} />}
           placeholderTextColor={colors.textPlaceholder}
         />
 
@@ -98,13 +123,13 @@ export default function ContactsScreen() {
               style={[
                 styles.filterChip,
                 activeTab === "favorites" && {
-                  backgroundColor: "#FEF3C7",
-                  borderColor: "#FDE68A",
+                  backgroundColor: colors.warningBg,
+                  borderColor: colors.warningBorder,
                   borderWidth: 1,
                 },
               ]}
               textStyle={{
-                color: activeTab === "favorites" ? "#B45309" : "#64748B",
+                color: activeTab === "favorites" ? colors.warningText : colors.textMuted,
                 fontWeight: activeTab === "favorites" ? "700" : "500",
               }}
             >
@@ -122,7 +147,7 @@ export default function ContactsScreen() {
                 activeTab === "active" ? styles.filterTextActive : styles.filterText
               }
             >
-              Active ({contacts.length - blockedCount})
+              Active ({Math.max(0, contacts.length - blockedCount)})
             </Chip>
 
             <Chip
@@ -130,23 +155,73 @@ export default function ContactsScreen() {
               onPress={() => setActiveTab("blocked")}
               style={[
                 styles.filterChip,
-                activeTab === "blocked" && { backgroundColor: "#FEE2E2" },
+                activeTab === "blocked" && { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
               ]}
               textStyle={{
-                color: activeTab === "blocked" ? "#DC2626" : "#64748B",
+                color: activeTab === "blocked" ? colors.warningText : colors.textMuted,
                 fontWeight: "700",
               }}
             >
-              Blocked / VIP ({blockedCount})
+              VIP / No-SMS ({blockedCount})
+            </Chip>
+
+            <Chip
+              selected={activeTab === "spam"}
+              onPress={() => setActiveTab("spam")}
+              style={[
+                styles.filterChip,
+                activeTab === "spam" && { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+              ]}
+              textStyle={{
+                color: activeTab === "spam" ? colors.dangerText : colors.textMuted,
+                fontWeight: "700",
+              }}
+            >
+              Spam / Blocked Calls ({spamCount})
             </Chip>
           </ScrollView>
         </View>
 
+        {/* Call Screening Role Prompt */}
+        {!isCallScreeningEnabled && (
+          <View
+            style={[
+              styles.tipBanner,
+              {
+                backgroundColor: colors.primaryLight,
+                borderColor: colors.primaryBorder,
+                borderWidth: 1,
+                justifyContent: "space-between",
+              },
+            ]}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+              <ShieldOff color={colors.primary} size={16} />
+              <Text style={[styles.tipText, { color: colors.textPrimary }]}>
+                Enable Android Call Screening to automatically reject Spam calls.
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => promptCallScreening()}
+              style={{
+                backgroundColor: colors.primary,
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 6,
+              }}
+            >
+              <Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "700" }}>
+                Enable
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Tip Banner */}
         <View style={styles.tipBanner}>
-          <ShieldAlert color="#64748B" size={16} />
+          <ShieldAlert color={colors.textMuted} size={16} />
           <Text style={styles.tipText}>
-            Contacts marked as "Blocked / VIP" will never receive automated SMS. Tap ⭐ to add to favorites.
+            Ban icon excludes from auto-SMS (VIP). Shield icon auto-rejects incoming spam calls.
           </Text>
         </View>
 
@@ -165,13 +240,13 @@ export default function ContactsScreen() {
                 </Text>
               </View>
 
-              <View style={{ flex: 1, marginLeft: 12 }}>
+              <View style={{ flex: 1, marginLeft: 10 }}>
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
                   <Text style={styles.contactName} numberOfLines={1}>{item.name}</Text>
                   {item.favorite && (
                     <Star
-                      color="#F59E0B"
-                      fill="#F59E0B"
+                      color={colors.warning}
+                      fill={colors.warning}
                       size={14}
                       style={{ marginLeft: 6 }}
                     />
@@ -179,21 +254,25 @@ export default function ContactsScreen() {
                 </View>
                 <Text style={styles.contactNumber}>{item.number}</Text>
 
-                <View style={styles.statusBadgeWrap}>
+                <View style={[styles.statusBadgeWrap, { flexWrap: "wrap", gap: 4 }]}>
                   <View
                     style={[
                       styles.statusBadge,
                       {
-                        backgroundColor: item.blocked
-                          ? "#FEE2E2"
+                        backgroundColor: item.callBlocked
+                          ? colors.dangerBg
+                          : item.blocked
+                          ? colors.warningBg
                           : item.favorite
-                          ? "#FEF3C7"
-                          : "#DCFCE7",
-                        borderColor: item.blocked
-                          ? "#FECACA"
+                          ? colors.warningBg
+                          : colors.successBg,
+                        borderColor: item.callBlocked
+                          ? colors.dangerBorder
+                          : item.blocked
+                          ? colors.warningBorder
                           : item.favorite
-                          ? "#FDE68A"
-                          : "#BBF7D0",
+                          ? colors.warningBorder
+                          : colors.successBorder,
                       },
                     ]}
                   >
@@ -201,11 +280,13 @@ export default function ContactsScreen() {
                       style={[
                         styles.statusDot,
                         {
-                          backgroundColor: item.blocked
-                            ? "#DC2626"
+                          backgroundColor: item.callBlocked
+                            ? colors.danger
+                            : item.blocked
+                            ? colors.warning
                             : item.favorite
-                            ? "#D97706"
-                            : "#16A34A",
+                            ? colors.warning
+                            : colors.success,
                         },
                       ]}
                     />
@@ -213,16 +294,20 @@ export default function ContactsScreen() {
                       style={[
                         styles.statusBadgeText,
                         {
-                          color: item.blocked
-                            ? "#DC2626"
+                          color: item.callBlocked
+                            ? colors.dangerText
+                            : item.blocked
+                            ? colors.warningText
                             : item.favorite
-                            ? "#B45309"
-                            : "#16A34A",
+                            ? colors.warningText
+                            : colors.successText,
                         },
                       ]}
                       numberOfLines={1}
                     >
-                      {item.blocked
+                      {item.callBlocked
+                        ? "Spam (Calls Blocked)"
+                        : item.blocked
                         ? "Excluded / VIP"
                         : item.favorite
                         ? "⭐ Favorite"
@@ -232,37 +317,64 @@ export default function ContactsScreen() {
                 </View>
               </View>
 
-              {/* Action Buttons: Star (Favorite) + Block / Unblock */}
+              {/* Action Buttons: Call + Star + Exclude SMS + Spam Call-Block */}
               <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <TouchableOpacity
+                  style={[styles.toggleBtn, { backgroundColor: colors.primaryLight, marginLeft: 4 }]}
+                  onPress={() => placeCall(item.number)}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                >
+                  <Phone color={colors.primary} size={16} />
+                </TouchableOpacity>
+
                 <TouchableOpacity
                   style={[
                     styles.toggleBtn,
-                    { backgroundColor: item.favorite ? "#FEF3C7" : "#F1F5F9" },
+                    { backgroundColor: item.favorite ? colors.warningBg : colors.bgCardSubtle, marginLeft: 5 },
                   ]}
                   onPress={() => toggleFavoriteContact(item.id)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                 >
                   <Star
-                    color={item.favorite ? "#F59E0B" : "#94A3B8"}
-                    fill={item.favorite ? "#F59E0B" : "transparent"}
-                    size={18}
+                    color={item.favorite ? colors.warning : colors.textPlaceholder}
+                    fill={item.favorite ? colors.warning : "transparent"}
+                    size={16}
                   />
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   style={[
                     styles.toggleBtn,
-                    { backgroundColor: item.blocked ? "#DCFCE7" : "#FEE2E2" },
+                    { backgroundColor: item.blocked ? colors.successBg : colors.warningBg, marginLeft: 5 },
                   ]}
                   onPress={() =>
                     item.blocked ? unblockContact(item.id) : blockContact(item.id)
                   }
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                 >
                   {item.blocked ? (
-                    <Check color="#16A34A" size={18} />
+                    <Check color={colors.success} size={16} />
                   ) : (
-                    <Ban color="#DC2626" size={18} />
+                    <Ban color={colors.warningText} size={16} />
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.toggleBtn,
+                    { backgroundColor: item.callBlocked ? colors.danger : colors.dangerBg, marginLeft: 5 },
+                  ]}
+                  onPress={() =>
+                    item.callBlocked
+                      ? unblockSpamContact(item.id)
+                      : blockSpamContact(item.id)
+                  }
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                >
+                  {item.callBlocked ? (
+                    <ShieldCheck color="#FFFFFF" size={16} />
+                  ) : (
+                    <ShieldOff color={colors.danger} size={16} />
                   )}
                 </TouchableOpacity>
               </View>
@@ -270,9 +382,9 @@ export default function ContactsScreen() {
           )}
           ListEmptyComponent={
             <View style={styles.emptyView}>
-              <Users color="#94A3B8" size={40} />
+              <Users color={colors.textPlaceholder} size={40} />
               <Text style={styles.emptyText}>No contacts found</Text>
-              <Text style={{ fontSize: 12, color: "#64748B", textAlign: "center", marginTop: 4, marginHorizontal: 20 }}>
+              <Text style={{ fontSize: 12, color: colors.textMuted, textAlign: "center", marginTop: 4, marginHorizontal: 20 }}>
                 Tap below to sync contacts from your phonebook or check contact permissions.
               </Text>
               <Button
@@ -293,145 +405,157 @@ export default function ContactsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F8FAFC",
-  },
-  header: {
-    backgroundColor: "#FFFFFF",
-    elevation: 2,
-    paddingHorizontal: 12,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#0F172A",
-  },
-  headerBtn: {
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: "#EFF6FF",
-  },
-  content: {
-    flex: 1,
-    padding: 16,
-  },
-  searchbar: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 10,
-    marginBottom: 12,
-    height: 46,
-    elevation: 1,
-  },
-  filterRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 10,
-  },
-  filterChip: {
-    backgroundColor: "#FFFFFF",
-  },
-  filterChipActive: {
-    backgroundColor: "#DBEAFE",
-  },
-  filterText: {
-    color: "#64748B",
-    fontSize: 12,
-  },
-  filterTextActive: {
-    color: "#2563EB",
-    fontWeight: "700",
-    fontSize: 12,
-  },
-  tipBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "#F1F5F9",
-    padding: 10,
-    borderRadius: 8,
-    marginBottom: 12,
-  },
-  tipText: {
-    fontSize: 11,
-    color: "#475569",
-    flex: 1,
-  },
-  contactCard: {
-    backgroundColor: "#FFFFFF",
-    padding: 14,
-    marginBottom: 10,
-    borderRadius: 14,
-    elevation: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: "#F1F5F9",
-  },
-  avatarWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "#EFF6FF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#2563EB",
-  },
-  contactName: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#0F172A",
-  },
-  contactNumber: {
-    fontSize: 12,
-    color: "#64748B",
-    marginTop: 2,
-  },
-  statusBadgeWrap: {
-    flexDirection: "row",
-    marginTop: 5,
-  },
-  statusBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    borderWidth: 1,
-    maxWidth: "100%",
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    marginRight: 5,
-  },
-  statusBadgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    lineHeight: 15,
-  },
-  toggleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: 8,
-  },
-  emptyView: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 40,
-  },
-  emptyText: {
-    color: "#94A3B8",
-    fontSize: 14,
-    marginTop: 8,
-  },
-});
+const createStyles = (c: AppColorPalette, isDark: boolean) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: c.bgCanvas,
+    },
+    header: {
+      backgroundColor: c.bgCanvas,
+      elevation: 0,
+      paddingHorizontal: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    headerTitle: {
+      fontSize: 18,
+      fontWeight: "700",
+      color: c.textPrimary,
+    },
+    headerBtn: {
+      padding: 8,
+      borderRadius: 10,
+      backgroundColor: c.bgCardSubtle,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    content: {
+      flex: 1,
+      padding: 16,
+    },
+    searchbar: {
+      backgroundColor: c.bgCard,
+      borderRadius: 10,
+      marginBottom: 12,
+      height: 46,
+      elevation: 0,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    filterRow: {
+      flexDirection: "row",
+      gap: 8,
+      marginBottom: 10,
+    },
+    filterChip: {
+      backgroundColor: c.bgCard,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    filterChipActive: {
+      backgroundColor: c.textPrimary,
+      borderColor: c.textPrimary,
+    },
+    filterText: {
+      color: c.textMuted,
+      fontSize: 12,
+    },
+    filterTextActive: {
+      color: c.textInverse,
+      fontWeight: "700",
+      fontSize: 12,
+    },
+    tipBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: c.bgCardSubtle,
+      padding: 10,
+      borderRadius: 10,
+      marginBottom: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    tipText: {
+      fontSize: 11,
+      color: c.textSecondary,
+      flex: 1,
+    },
+    contactCard: {
+      backgroundColor: c.bgCard,
+      padding: 14,
+      marginBottom: 10,
+      borderRadius: 14,
+      elevation: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    avatarWrap: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: c.primaryLight,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    avatarText: {
+      fontSize: 16,
+      fontWeight: "800",
+      color: c.primary,
+    },
+    contactName: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: c.textPrimary,
+    },
+    contactNumber: {
+      fontSize: 12,
+      color: c.textMuted,
+      marginTop: 2,
+    },
+    statusBadgeWrap: {
+      flexDirection: "row",
+      marginTop: 5,
+    },
+    statusBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 6,
+      borderWidth: 1,
+      maxWidth: "100%",
+    },
+    statusDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      marginRight: 5,
+    },
+    statusBadgeText: {
+      fontSize: 11,
+      fontWeight: "700",
+      lineHeight: 15,
+    },
+    toggleBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: "center",
+      justifyContent: "center",
+      marginLeft: 8,
+    },
+    emptyView: {
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 40,
+    },
+    emptyText: {
+      color: c.textPlaceholder,
+      fontSize: 14,
+      marginTop: 8,
+    },
+  });

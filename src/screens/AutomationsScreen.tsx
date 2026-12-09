@@ -1,4 +1,4 @@
-import React, { useContext, useState, useEffect } from "react";
+import React, { useContext, useState, useEffect, useMemo } from "react";
 import {
   View,
   ScrollView,
@@ -27,15 +27,18 @@ import {
   Layers,
   Save,
   MessageSquare,
+  MessageCircle,
   Sparkles,
 } from "lucide-react-native";
 import { AppContext } from "../context/AppContext";
 import { PRESET_TEMPLATES } from "../services/templatePresets";
 import { calculateSmsParts } from "../services/smsService";
 import RichTextEditor from "../components/RichTextEditor";
-import { colors } from "../theme/theme";
+import { useAppTheme, AppColorPalette } from "../theme/theme";
 
 export default function AutomationsScreen() {
+  const { colors, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {
     automations,
     updateAutomations,
@@ -60,6 +63,26 @@ export default function AutomationsScreen() {
   const [workEnd, setWorkEnd] = useState(automations.workingHoursEnd || "20:00");
   const [selectedSim, setSelectedSim] = useState(automations.selectedSimId.toString());
 
+  // WhatsApp Missed Call & Post-Call Automations
+  const [waMissedEnabled, setWaMissedEnabled] = useState(Boolean(automations.whatsappMissedCallEnabled));
+  const [waMissedTemplate, setWaMissedTemplate] = useState(
+    automations.whatsappMissedCallTemplate ||
+      "Hi {name}, sorry we missed your call at {business_name}! Let us know how we can help you today. Catalogue: {catalog_link}"
+  );
+  const [waEndedEnabled, setWaEndedEnabled] = useState(Boolean(automations.whatsappCallEndedEnabled));
+  const [waEndedTemplate, setWaEndedTemplate] = useState(
+    automations.whatsappCallEndedTemplate ||
+      "Thank you for speaking with {business_name}! Save our location: {maps_link} | Catalogue: {catalog_link}"
+  );
+  const [waAutoOpen, setWaAutoOpen] = useState(Boolean(automations.whatsappAutoOpen));
+  const [waCountryCode, setWaCountryCode] = useState(automations.whatsappCountryCode || "91");
+  const [waAppPref, setWaAppPref] = useState<"auto" | "whatsapp" | "whatsapp_business">(
+    automations.whatsappAppPreference || "auto"
+  );
+  const [waCloudEnabled, setWaCloudEnabled] = useState(Boolean(automations.whatsappCloudApiEnabled));
+  const [waPhoneNumberId, setWaPhoneNumberId] = useState(automations.whatsappPhoneNumberId || "");
+  const [waAccessToken, setWaAccessToken] = useState(automations.whatsappAccessToken || "");
+
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   // Synchronize local states whenever automations in AppContext updates
@@ -73,6 +96,20 @@ export default function AutomationsScreen() {
     setWorkStart(automations.workingHoursStart || "09:00");
     setWorkEnd(automations.workingHoursEnd || "20:00");
     setSelectedSim(automations.selectedSimId.toString());
+    setWaMissedEnabled(Boolean(automations.whatsappMissedCallEnabled));
+    if (automations.whatsappMissedCallTemplate !== undefined) {
+      setWaMissedTemplate(automations.whatsappMissedCallTemplate);
+    }
+    setWaEndedEnabled(Boolean(automations.whatsappCallEndedEnabled));
+    if (automations.whatsappCallEndedTemplate !== undefined) {
+      setWaEndedTemplate(automations.whatsappCallEndedTemplate);
+    }
+    setWaAutoOpen(Boolean(automations.whatsappAutoOpen));
+    setWaCountryCode(automations.whatsappCountryCode || "91");
+    setWaAppPref(automations.whatsappAppPreference || "auto");
+    setWaCloudEnabled(Boolean(automations.whatsappCloudApiEnabled));
+    setWaPhoneNumberId(automations.whatsappPhoneNumberId || "");
+    setWaAccessToken(automations.whatsappAccessToken || "");
   }, [automations]);
 
   const handleToggleMissed = async (val: boolean) => {
@@ -88,6 +125,24 @@ export default function AutomationsScreen() {
     await updateAutomations({
       ...automations,
       callEndedEnabled: val,
+    });
+  };
+
+  const handleToggleWaMissed = async (val: boolean) => {
+    setWaMissedEnabled(val);
+    await updateAutomations({
+      ...automations,
+      whatsappMissedCallEnabled: val,
+      whatsappMissedCallTemplate: waMissedTemplate,
+    });
+  };
+
+  const handleToggleWaEnded = async (val: boolean) => {
+    setWaEndedEnabled(val);
+    await updateAutomations({
+      ...automations,
+      whatsappCallEndedEnabled: val,
+      whatsappCallEndedTemplate: waEndedTemplate,
     });
   };
 
@@ -119,6 +174,16 @@ export default function AutomationsScreen() {
       workingHoursStart: workStart,
       workingHoursEnd: workEnd,
       selectedSimId: isNaN(simParsed) ? -1 : simParsed,
+      whatsappMissedCallEnabled: waMissedEnabled,
+      whatsappMissedCallTemplate: waMissedTemplate,
+      whatsappCallEndedEnabled: waEndedEnabled,
+      whatsappCallEndedTemplate: waEndedTemplate,
+      whatsappAutoOpen: waAutoOpen,
+      whatsappCountryCode: waCountryCode.replace(/[^0-9]/g, "") || "91",
+      whatsappAppPreference: waAppPref,
+      whatsappCloudApiEnabled: waCloudEnabled,
+      whatsappPhoneNumberId: waPhoneNumberId.trim(),
+      whatsappAccessToken: waAccessToken.trim(),
     });
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2500);
@@ -144,6 +209,7 @@ export default function AutomationsScreen() {
             title="Call Automations"
             subtitle="Configure automatic smart responses"
             titleStyle={styles.headerTitle}
+            subtitleStyle={{ color: colors.textMuted }}
           />
           <Button
             mode="contained"
@@ -170,8 +236,8 @@ export default function AutomationsScreen() {
           <Card style={styles.ruleCard}>
             <Card.Content>
               <View style={styles.ruleHeader}>
-                <View style={[styles.iconBox, { backgroundColor: "#FEE2E2" }]}>
-                  <PhoneMissed color="#DC2626" size={24} />
+                <View style={[styles.iconBox, { backgroundColor: colors.dangerBg }]}>
+                  <PhoneMissed color={colors.danger} size={24} />
                 </View>
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <Text style={styles.ruleTitle}>Missed Call Responder</Text>
@@ -182,7 +248,7 @@ export default function AutomationsScreen() {
                 <Switch
                   value={missedEnabled}
                   onValueChange={handleToggleMissed}
-                  color="#2563EB"
+                  color={colors.primary}
                 />
               </View>
 
@@ -220,7 +286,7 @@ export default function AutomationsScreen() {
                   {/* SMS Live Preview */}
                   <View style={styles.previewBox}>
                     <View style={styles.previewHeader}>
-                      <MessageSquare color="#64748B" size={14} />
+                      <MessageSquare color={colors.textMuted} size={14} />
                       <Text style={styles.previewHeaderText}>Customer Phone Preview</Text>
                     </View>
                     <View style={styles.smsBubble}>
@@ -238,8 +304,8 @@ export default function AutomationsScreen() {
           <Card style={styles.ruleCard}>
             <Card.Content>
               <View style={styles.ruleHeader}>
-                <View style={[styles.iconBox, { backgroundColor: "#DCFCE7" }]}>
-                  <PhoneCall color="#16A34A" size={24} />
+                <View style={[styles.iconBox, { backgroundColor: colors.successBg }]}>
+                  <PhoneCall color={colors.success} size={24} />
                 </View>
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <Text style={styles.ruleTitle}>Post-Call Brand Card</Text>
@@ -250,7 +316,7 @@ export default function AutomationsScreen() {
                 <Switch
                   value={callEndedEnabled}
                   onValueChange={handleToggleCallEnded}
-                  color="#2563EB"
+                  color={colors.primary}
                 />
               </View>
 
@@ -288,7 +354,7 @@ export default function AutomationsScreen() {
                   {/* SMS Live Preview */}
                   <View style={styles.previewBox}>
                     <View style={styles.previewHeader}>
-                      <MessageSquare color="#64748B" size={14} />
+                      <MessageSquare color={colors.textMuted} size={14} />
                       <Text style={styles.previewHeaderText}>Customer Phone Preview</Text>
                     </View>
                     <View style={styles.smsBubble}>
@@ -297,6 +363,210 @@ export default function AutomationsScreen() {
                       </Text>
                     </View>
                   </View>
+                </View>
+              )}
+            </Card.Content>
+          </Card>
+
+          {/* 2B. WhatsApp Follow-Up After Calls */}
+          <Text style={styles.sectionHeader}>💬 WhatsApp Auto-Messaging</Text>
+
+          {/* WhatsApp on Missed Call */}
+          <Card style={styles.ruleCard}>
+            <Card.Content>
+              <View style={styles.ruleHeader}>
+                <View style={[styles.iconBox, { backgroundColor: colors.successBg }]}>
+                  <MessageCircle color={colors.success} size={24} />
+                </View>
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={styles.ruleTitle}>WhatsApp on Missed Call</Text>
+                  <Text style={styles.ruleSubtitle}>
+                    Follow up on WhatsApp when you miss a call
+                  </Text>
+                </View>
+                <Switch
+                  value={waMissedEnabled}
+                  onValueChange={handleToggleWaMissed}
+                  color={colors.success}
+                />
+              </View>
+
+              {waMissedEnabled && (
+                <View style={{ marginTop: 14 }}>
+                  <Text style={styles.label}>✍️ Missed Call WhatsApp Message:</Text>
+                  <RichTextEditor
+                    value={waMissedTemplate}
+                    onChangeText={setWaMissedTemplate}
+                    placeholder="Enter WhatsApp reply for missed calls..."
+                    tags={TAGS}
+                    minHeight={105}
+                  />
+                  <View style={styles.previewBox}>
+                    <View style={styles.previewHeader}>
+                      <MessageCircle color={colors.success} size={14} />
+                      <Text style={styles.previewHeaderText}>WhatsApp Preview</Text>
+                    </View>
+                    <View style={styles.smsBubble}>
+                      <Text style={styles.smsBubbleText}>
+                        {replaceTags(waMissedTemplate, "Rahul Sharma")}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              )}
+
+              <Divider style={styles.divider} />
+
+              {/* WhatsApp on Call Ended */}
+              <View style={styles.ruleHeader}>
+                <View style={[styles.iconBox, { backgroundColor: colors.primaryLight }]}>
+                  <MessageCircle color={colors.primary} size={24} />
+                </View>
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={styles.ruleTitle}>WhatsApp When Call Ends</Text>
+                  <Text style={styles.ruleSubtitle}>
+                    Send digital card & info on WhatsApp after an answered call
+                  </Text>
+                </View>
+                <Switch
+                  value={waEndedEnabled}
+                  onValueChange={handleToggleWaEnded}
+                  color={colors.primary}
+                />
+              </View>
+
+              {waEndedEnabled && (
+                <View style={{ marginTop: 14 }}>
+                  <Text style={styles.label}>✍️ Post-Call WhatsApp Message:</Text>
+                  <RichTextEditor
+                    value={waEndedTemplate}
+                    onChangeText={setWaEndedTemplate}
+                    placeholder="Enter post-call WhatsApp message..."
+                    tags={TAGS}
+                    minHeight={105}
+                  />
+                  <View style={styles.previewBox}>
+                    <View style={styles.previewHeader}>
+                      <MessageCircle color={colors.primary} size={14} />
+                      <Text style={styles.previewHeaderText}>WhatsApp Preview</Text>
+                    </View>
+                    <View style={styles.smsBubble}>
+                      <Text style={styles.smsBubbleText}>
+                        {replaceTags(waEndedTemplate, "Dr. Priya Patel")}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              )}
+
+              {(waMissedEnabled || waEndedEnabled) && (
+                <View style={{ marginTop: 14 }}>
+                  <Divider style={styles.divider} />
+
+                  <View style={styles.settingRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.settingTitle}>Default Country Code</Text>
+                      <Text style={styles.settingDesc}>
+                        Prepended to 10-digit numbers for WhatsApp (e.g. 91)
+                      </Text>
+                    </View>
+                    <TextInput
+                      mode="outlined"
+                      value={waCountryCode}
+                      onChangeText={setWaCountryCode}
+                      keyboardType="number-pad"
+                      textColor={colors.textPrimary}
+                      outlineColor={colors.borderInput}
+                      activeOutlineColor={colors.primary}
+                      style={[styles.numberInput, { width: 82 }]}
+                      left={<TextInput.Affix text="+" textStyle={{ color: colors.textMuted }} />}
+                    />
+                  </View>
+
+                  <Text style={[styles.label, { marginTop: 12 }]}>Preferred WhatsApp App:</Text>
+                  <View style={{ flexDirection: "row", gap: 8, marginBottom: 10 }}>
+                    {[
+                      { key: "auto", label: "Auto Detect" },
+                      { key: "whatsapp", label: "WhatsApp" },
+                      { key: "whatsapp_business", label: "WA Business" },
+                    ].map((opt) => {
+                      const active = waAppPref === opt.key;
+                      return (
+                        <Chip
+                          key={opt.key}
+                          selected={active}
+                          onPress={() => setWaAppPref(opt.key as any)}
+                          style={[
+                            styles.presetChip,
+                            active && { backgroundColor: colors.primaryAccent },
+                          ]}
+                          textStyle={{
+                            fontSize: 11,
+                            fontWeight: active ? "700" : "500",
+                            color: active ? colors.primary : colors.textSecondary,
+                          }}
+                        >
+                          {opt.label}
+                        </Chip>
+                      );
+                    })}
+                  </View>
+
+                  <View style={styles.settingRow}>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={styles.settingTitle}>Auto-Open WhatsApp Composer</Text>
+                      <Text style={styles.settingDesc}>
+                        When app is open, jump straight into WhatsApp chat; otherwise show a 1-tap notification
+                      </Text>
+                    </View>
+                    <Switch
+                      value={waAutoOpen}
+                      onValueChange={setWaAutoOpen}
+                      color={colors.primary}
+                    />
+                  </View>
+
+                  <Divider style={styles.divider} />
+
+                  <View style={styles.settingRow}>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={styles.settingTitle}>Silent Cloud API Dispatch (Optional)</Text>
+                      <Text style={styles.settingDesc}>
+                        Send completely in background via Meta WhatsApp Cloud API (requires Phone ID & Token)
+                      </Text>
+                    </View>
+                    <Switch
+                      value={waCloudEnabled}
+                      onValueChange={setWaCloudEnabled}
+                      color={colors.primary}
+                    />
+                  </View>
+
+                  {waCloudEnabled && (
+                    <View style={{ marginTop: 10 }}>
+                      <TextInput
+                        mode="outlined"
+                        label="WhatsApp Phone Number ID"
+                        value={waPhoneNumberId}
+                        onChangeText={setWaPhoneNumberId}
+                        textColor={colors.textPrimary}
+                        outlineColor={colors.borderInput}
+                        activeOutlineColor={colors.primary}
+                        style={styles.textInput}
+                      />
+                      <TextInput
+                        mode="outlined"
+                        label="Meta Permanent / Graph API Token"
+                        value={waAccessToken}
+                        onChangeText={setWaAccessToken}
+                        secureTextEntry
+                        textColor={colors.textPrimary}
+                        outlineColor={colors.borderInput}
+                        activeOutlineColor={colors.primary}
+                        style={styles.textInput}
+                      />
+                    </View>
+                  )}
                 </View>
               )}
             </Card.Content>
@@ -400,21 +670,21 @@ export default function AutomationsScreen() {
                     >
                       <RadioButton
                         value={s.subscriptionId.toString()}
-                        color="#2563EB"
+                        color={colors.primary}
                       />
                       <View style={{ flex: 1 }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                           <Text
                             style={[
                               styles.radioText,
-                              isCur && { fontWeight: "800", color: "#1E3A8A" },
+                              isCur && { fontWeight: "800", color: colors.primary },
                             ]}
                           >
                             SIM {s.simSlotIndex + 1}
                           </Text>
                           <View
                             style={{
-                              backgroundColor: isCur ? "#DBEAFE" : "#E2E8F0",
+                              backgroundColor: isCur ? colors.primaryAccent : colors.border,
                               paddingHorizontal: 8,
                               paddingVertical: 2,
                               borderRadius: 6,
@@ -424,7 +694,7 @@ export default function AutomationsScreen() {
                               style={{
                                 fontSize: 11,
                                 fontWeight: "800",
-                                color: isCur ? "#1D4ED8" : "#475569",
+                                color: isCur ? colors.primary : colors.textSecondary,
                               }}
                             >
                               OPERATOR: {op.toUpperCase()}
@@ -432,11 +702,11 @@ export default function AutomationsScreen() {
                           </View>
                         </View>
 
-                        <Text style={{ fontSize: 12, color: "#2563EB", fontWeight: "600", marginTop: 2 }}>
+                        <Text style={{ fontSize: 12, color: colors.primary, fontWeight: "600", marginTop: 2 }}>
                           {phone ? `📞 ${phone}` : "No number saved (Set on Dashboard)"}
                         </Text>
 
-                        <Text style={{ fontSize: 11, color: isCur ? "#16A34A" : "#64748B", marginTop: 2 }}>
+                        <Text style={{ fontSize: 11, color: isCur ? colors.success : colors.textMuted, marginTop: 2 }}>
                           {isCur ? "● Active sender for all call responses" : "Tap radio to select this operator"}
                         </Text>
                       </View>
@@ -464,199 +734,208 @@ export default function AutomationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F8FAFC",
-  },
-  header: {
-    backgroundColor: "#FFFFFF",
-    elevation: 2,
-    paddingHorizontal: 12,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#0F172A",
-  },
-  saveHeaderBtn: {
-    backgroundColor: "#2563EB",
-    borderRadius: 8,
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  successBanner: {
-    backgroundColor: "#DCFCE7",
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: "#86EFAC",
-  },
-  successText: {
-    color: "#166534",
-    fontWeight: "700",
-    textAlign: "center",
-  },
-  sectionHeader: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#475569",
-    marginBottom: 10,
-    marginTop: 10,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  ruleCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    elevation: 2,
-    marginBottom: 16,
-  },
-  ruleHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  iconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ruleTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#0F172A",
-  },
-  ruleSubtitle: {
-    fontSize: 11,
-    color: "#64748B",
-    marginTop: 2,
-  },
-  label: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#334155",
-    marginBottom: 6,
-    marginTop: 8,
-  },
-  presetScroll: {
-    marginBottom: 8,
-  },
-  presetChip: {
-    marginRight: 8,
-    backgroundColor: "#F1F5F9",
-  },
-  presetChipText: {
-    fontSize: 11,
-    color: "#334155",
-  },
-  tagsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    marginBottom: 10,
-  },
-  tagBadge: {
-    backgroundColor: "#EFF6FF",
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  tagText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#2563EB",
-  },
-  textInput: {
-    marginBottom: 12,
-    backgroundColor: "#FFFFFF",
-  },
-  previewBox: {
-    backgroundColor: "#F1F5F9",
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  previewHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 8,
-  },
-  previewHeaderText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#64748B",
-    textTransform: "uppercase",
-  },
-  smsBubble: {
-    backgroundColor: "#FFFFFF",
-    padding: 12,
-    borderRadius: 12,
-    borderBottomLeftRadius: 2,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  smsBubbleText: {
-    fontSize: 13,
-    color: "#1E293B",
-    lineHeight: 18,
-  },
-  settingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 4,
-  },
-  settingTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#0F172A",
-  },
-  settingDesc: {
-    fontSize: 11,
-    color: "#64748B",
-    marginTop: 2,
-  },
-  numberInput: {
-    width: 90,
-    backgroundColor: "#FFFFFF",
-  },
-  hoursRow: {
-    flexDirection: "row",
-    marginTop: 8,
-  },
-  radioRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginVertical: 4,
-    padding: 8,
-    borderRadius: 10,
-    backgroundColor: "#F8FAFC",
-  },
-  radioRowActive: {
-    backgroundColor: "#EFF6FF",
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-  },
-  radioText: {
-    fontSize: 13,
-    color: "#1E293B",
-    marginLeft: 4,
-  },
-  divider: {
-    marginVertical: 12,
-  },
-  saveBottomBtn: {
-    backgroundColor: "#2563EB",
-    borderRadius: 12,
-    marginTop: 8,
-  },
-});
+const createStyles = (c: AppColorPalette, isDark: boolean) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: c.bgCanvas,
+    },
+    header: {
+      backgroundColor: c.bgCanvas,
+      elevation: 0,
+      paddingHorizontal: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    headerTitle: {
+      fontSize: 18,
+      fontWeight: "700",
+      color: c.textPrimary,
+    },
+    saveHeaderBtn: {
+      backgroundColor: c.primary,
+      borderRadius: 8,
+    },
+    scrollContent: {
+      padding: 16,
+      paddingBottom: 40,
+    },
+    successBanner: {
+      backgroundColor: c.successBg,
+      padding: 12,
+      borderRadius: 10,
+      marginBottom: 14,
+      borderWidth: 1,
+      borderColor: c.successBorder,
+    },
+    successText: {
+      color: c.successText,
+      fontWeight: "700",
+      textAlign: "center",
+    },
+    sectionHeader: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: c.textSecondary,
+      marginBottom: 10,
+      marginTop: 10,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+    ruleCard: {
+      backgroundColor: c.bgCard,
+      borderRadius: 16,
+      elevation: 1,
+      marginBottom: 16,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    ruleHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    iconBox: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    ruleTitle: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: c.textPrimary,
+    },
+    ruleSubtitle: {
+      fontSize: 11,
+      color: c.textMuted,
+      marginTop: 2,
+    },
+    label: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: c.textSecondary,
+      marginBottom: 6,
+      marginTop: 8,
+    },
+    presetScroll: {
+      marginBottom: 8,
+    },
+    presetChip: {
+      marginRight: 8,
+      backgroundColor: c.bgCardSubtle,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    presetChipText: {
+      fontSize: 11,
+      color: c.textSecondary,
+    },
+    tagsRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 6,
+      marginBottom: 10,
+    },
+    tagBadge: {
+      backgroundColor: c.primaryLight,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 6,
+    },
+    tagText: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: c.primary,
+    },
+    textInput: {
+      marginBottom: 12,
+      backgroundColor: c.bgInput,
+    },
+    previewBox: {
+      backgroundColor: c.bgCardSubtle,
+      borderRadius: 12,
+      padding: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    previewHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginBottom: 8,
+    },
+    previewHeaderText: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: c.textMuted,
+      textTransform: "uppercase",
+    },
+    smsBubble: {
+      backgroundColor: c.bgCard,
+      padding: 12,
+      borderRadius: 12,
+      borderBottomLeftRadius: 2,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    smsBubbleText: {
+      fontSize: 13,
+      color: c.textPrimary,
+      lineHeight: 18,
+    },
+    settingRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingVertical: 4,
+    },
+    settingTitle: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: c.textPrimary,
+    },
+    settingDesc: {
+      fontSize: 11,
+      color: c.textMuted,
+      marginTop: 2,
+    },
+    numberInput: {
+      width: 90,
+      backgroundColor: c.bgInput,
+    },
+    hoursRow: {
+      flexDirection: "row",
+      marginTop: 8,
+    },
+    radioRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginVertical: 4,
+      padding: 8,
+      borderRadius: 10,
+      backgroundColor: c.bgCardSubtle,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    radioRowActive: {
+      backgroundColor: c.primaryLight,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+    },
+    radioText: {
+      fontSize: 13,
+      color: c.textPrimary,
+      marginLeft: 4,
+    },
+    divider: {
+      marginVertical: 12,
+    },
+    saveBottomBtn: {
+      backgroundColor: c.primary,
+      borderRadius: 12,
+      marginTop: 8,
+    },
+  });
 

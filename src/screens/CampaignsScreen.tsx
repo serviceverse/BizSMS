@@ -45,9 +45,11 @@ import { AppContext, Campaign } from "../context/AppContext";
 import { PRESET_TEMPLATES } from "../services/templatePresets";
 import { calculateSmsParts } from "../services/smsService";
 import RichTextEditor from "../components/RichTextEditor";
-import { colors } from "../theme/theme";
+import { useAppTheme, AppColorPalette } from "../theme/theme";
 
 export default function CampaignsScreen() {
+  const { colors, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {
     campaigns,
     createCampaign,
@@ -364,11 +366,14 @@ export default function CampaignsScreen() {
           title="Campaigns & Offers"
           subtitle="Festival greetings & customer broadcasts"
           titleStyle={styles.headerTitle}
+          subtitleStyle={{ color: colors.textMuted }}
         />
         <Button
           mode="contained"
           icon={() => <Sparkles color="white" size={16} />}
           onPress={() => setModalVisible(true)}
+          buttonColor={colors.primary}
+          textColor="#FFFFFF"
           style={styles.newCampaignBtn}
         >
           New Broadcast
@@ -381,14 +386,14 @@ export default function CampaignsScreen() {
           <Card.Content style={styles.quotaContent}>
             <View style={{ flex: 1 }}>
               <Text style={styles.quotaTitle}>SENDING FROM ACTIVE SIM:</Text>
-              <Text style={{ fontSize: 14, fontWeight: "800", color: "#1E3A8A", marginTop: 2 }}>
+              <Text style={{ fontSize: 14, fontWeight: "800", color: colors.textPrimary, marginTop: 2 }}>
                 {selectedSim ? getSimDisplayLabel(selectedSim) : "Default SIM"}
               </Text>
-              <Text style={{ fontSize: 12, color: "#2563EB", fontWeight: "600", marginTop: 2 }}>
+              <Text style={{ fontSize: 12, color: colors.primary, fontWeight: "600", marginTop: 2 }}>
                 Route Active & Ready for Broadcasts
               </Text>
             </View>
-            <Chip style={styles.quotaChip} textStyle={{ color: "#2563EB", fontWeight: "700" }}>
+            <Chip style={styles.quotaChip} textStyle={{ color: colors.textInverse, fontWeight: "700" }}>
               SIM Connected
             </Chip>
           </Card.Content>
@@ -416,10 +421,11 @@ export default function CampaignsScreen() {
                             styles.statusBadge,
                             {
                               backgroundColor: isCompleted
-                                ? "#10B981"
+                                ? colors.success
                                 : isRunning
-                                ? "#F59E0B"
-                                : "#64748B",
+                                ? colors.warning
+                                : colors.textMuted,
+                              color: "#FFFFFF",
                             },
                           ]}
                         >
@@ -456,7 +462,7 @@ export default function CampaignsScreen() {
                     </View>
                     <ProgressBar
                       progress={progress}
-                      color="#2563EB"
+                      color={colors.primary}
                       style={styles.progressBar}
                     />
                   </View>
@@ -467,7 +473,7 @@ export default function CampaignsScreen() {
                     </Text>
                     {camp.status === "scheduled" && (
                       <TouchableOpacity onPress={() => cancelCampaign(camp.id)}>
-                        <Text style={{ color: "#EF4444", fontSize: 12 }}>
+                        <Text style={{ color: colors.danger, fontSize: 12 }}>
                           Cancel
                         </Text>
                       </TouchableOpacity>
@@ -480,7 +486,7 @@ export default function CampaignsScreen() {
         ) : (
           <Card style={styles.emptyCard}>
             <Card.Content style={styles.emptyContent}>
-              <Sparkles color="#94A3B8" size={40} />
+              <Sparkles color={colors.textPlaceholder} size={40} />
               <Text style={styles.emptyTitle}>No Campaigns Yet</Text>
               <Text style={styles.emptyDesc}>
                 Create festival greetings, sweet shop offers, or clinic follow-up
@@ -489,7 +495,9 @@ export default function CampaignsScreen() {
               <Button
                 mode="contained"
                 onPress={() => setModalVisible(true)}
-                style={{ marginTop: 14, backgroundColor: "#2563EB" }}
+                buttonColor={colors.primary}
+                textColor="#FFFFFF"
+                style={{ marginTop: 14 }}
               >
                 Create First Broadcast
               </Button>
@@ -507,14 +515,14 @@ export default function CampaignsScreen() {
         <View style={styles.modalContainer}>
           <Appbar.Header style={styles.header}>
             <Appbar.Action
-              icon={() => <X color="#0F172A" size={24} />}
+              icon={() => <X color={colors.textPrimary} size={24} />}
               onPress={() => setModalVisible(false)}
             />
-            <Appbar.Content title="Create New Broadcast" />
+            <Appbar.Content title="Create New Broadcast" titleStyle={styles.headerTitle} />
             <Button
               mode="text"
-              textColor="#EF4444"
-              icon={() => <RotateCcw color="#EF4444" size={15} />}
+              textColor={colors.danger}
+              icon={() => <RotateCcw color={colors.danger} size={15} />}
               onPress={handleResetForm}
               compact
             >
@@ -555,12 +563,12 @@ export default function CampaignsScreen() {
                     style={[
                       styles.modalChip,
                       isSelected && {
-                        backgroundColor: "#DBEAFE",
-                        borderColor: "#2563EB",
+                        backgroundColor: colors.textPrimary,
+                        borderColor: colors.textPrimary,
                         borderWidth: 1,
                       },
                     ]}
-                    textStyle={{ fontWeight: isSelected ? "700" : "500", color: isSelected ? "#2563EB" : "#334155" }}
+                    textStyle={{ fontWeight: isSelected ? "700" : "500", color: isSelected ? colors.textInverse : colors.textSecondary }}
                   >
                     {getSimDisplayLabel(sim)}
                   </Chip>
@@ -585,6 +593,7 @@ export default function CampaignsScreen() {
                 <Chip
                   key={p.id}
                   style={styles.modalChip}
+                  textStyle={{ color: colors.textSecondary }}
                   onPress={() => handleApplyPreset(p.message, p.title)}
                 >
                   {p.title}
@@ -597,7 +606,7 @@ export default function CampaignsScreen() {
               <Text style={styles.modalLabel}>✍️ Custom Styled Message Body:</Text>
               {message.length > 0 && (
                 <TouchableOpacity onPress={handleResetMessageOnly} style={styles.clearBtn}>
-                  <RotateCcw color="#EF4444" size={12} />
+                  <RotateCcw color={colors.danger} size={12} />
                   <Text style={styles.clearBtnText}>Clear Text</Text>
                 </TouchableOpacity>
               )}
@@ -614,7 +623,7 @@ export default function CampaignsScreen() {
             {message ? (
               <View style={styles.previewBox}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
-                  <MessageSquare color="#2563EB" size={14} />
+                  <MessageSquare color={colors.primary} size={14} />
                   <Text style={styles.previewLabel}>Recipient Phone Live Preview:</Text>
                 </View>
                 <View style={styles.previewBubble}>
@@ -641,12 +650,12 @@ export default function CampaignsScreen() {
                     onPress={() => handleBulkUpdateFavorites(true)}
                     style={styles.favBulkBtn}
                   >
-                    <Star color="#B45309" fill="#F59E0B" size={13} />
+                    <Star color={colors.warningText} fill={colors.warning} size={13} />
                     <Text style={styles.favBulkBtnText}>Favorite All ({selectedContacts.length})</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity onPress={clearSelection} style={styles.clearBtn}>
-                    <Trash2 color="#EF4444" size={13} />
+                    <Trash2 color={colors.danger} size={13} />
                     <Text style={styles.clearBtnText}>Clear</Text>
                   </TouchableOpacity>
                 </View>
@@ -662,20 +671,20 @@ export default function CampaignsScreen() {
                     const isFav = match?.favorite;
                     const label = match ? `${isFav ? "⭐ " : ""}${match.name} (${num.slice(-4)})` : num;
                     return (
-                      <View key={num} style={[styles.selectedPill, isFav && { backgroundColor: "#FEF3C7", borderColor: "#FDE68A" }]}>
-                        <Text style={[styles.selectedPillText, isFav && { color: "#92400E" }]}>{label}</Text>
+                      <View key={num} style={[styles.selectedPill, isFav && { backgroundColor: colors.warningBg, borderColor: colors.warningBorder }]}>
+                        <Text style={[styles.selectedPillText, isFav && { color: colors.warningText }]}>{label}</Text>
                         <TouchableOpacity
                           onPress={() => removeContact(num)}
                           style={styles.removePillBtn}
                         >
-                          <X color={isFav ? "#92400E" : "#1E40AF"} size={13} />
+                          <X color={isFav ? colors.warningText : colors.primary} size={13} />
                         </TouchableOpacity>
                       </View>
                     );
                   })}
                   {selectedContacts.length > 30 && (
-                    <View style={[styles.selectedPill, { backgroundColor: "#EFF6FF", borderColor: "#BFDBFE" }]}>
-                      <Text style={[styles.selectedPillText, { color: "#1D4ED8", fontWeight: "700" }]}>
+                    <View style={[styles.selectedPill, { backgroundColor: colors.primaryLight, borderColor: colors.primaryBorder }]}>
+                      <Text style={[styles.selectedPillText, { color: colors.primary, fontWeight: "700" }]}>
                         +{selectedContacts.length - 30} more selected
                       </Text>
                     </View>
@@ -690,7 +699,7 @@ export default function CampaignsScreen() {
                 style={[styles.audTabBtn, audienceTab === "contacts" && styles.audTabBtnActive]}
                 onPress={() => setAudienceTab("contacts")}
               >
-                <Users color={audienceTab === "contacts" ? "#2563EB" : "#64748B"} size={14} />
+                <Users color={audienceTab === "contacts" ? colors.primary : colors.textMuted} size={14} />
                 <Text style={[styles.audTabBtnText, audienceTab === "contacts" && styles.audTabBtnTextActive]}>
                   Contacts ({contacts.length})
                 </Text>
@@ -701,14 +710,14 @@ export default function CampaignsScreen() {
                 onPress={() => setAudienceTab("favorites")}
               >
                 <Star
-                  color={audienceTab === "favorites" ? "#D97706" : "#64748B"}
-                  fill={audienceTab === "favorites" ? "#F59E0B" : "transparent"}
+                  color={audienceTab === "favorites" ? colors.warning : colors.textMuted}
+                  fill={audienceTab === "favorites" ? colors.warning : "transparent"}
                   size={14}
                 />
                 <Text
                   style={[
                     styles.audTabBtnText,
-                    audienceTab === "favorites" && { color: "#B45309", fontWeight: "700" },
+                    audienceTab === "favorites" && { color: colors.warningText, fontWeight: "700" },
                   ]}
                 >
                   Favorites ({favoriteContacts.length})
@@ -719,7 +728,7 @@ export default function CampaignsScreen() {
                 style={[styles.audTabBtn, audienceTab === "manual" && styles.audTabBtnActive]}
                 onPress={() => setAudienceTab("manual")}
               >
-                <UserPlus color={audienceTab === "manual" ? "#2563EB" : "#64748B"} size={14} />
+                <UserPlus color={audienceTab === "manual" ? colors.primary : colors.textMuted} size={14} />
                 <Text style={[styles.audTabBtnText, audienceTab === "manual" && styles.audTabBtnTextActive]}>
                   Type / Paste
                 </Text>
@@ -729,7 +738,7 @@ export default function CampaignsScreen() {
                 style={[styles.audTabBtn, audienceTab === "recent" && styles.audTabBtnActive]}
                 onPress={() => setAudienceTab("recent")}
               >
-                <PhoneCall color={audienceTab === "recent" ? "#2563EB" : "#64748B"} size={14} />
+                <PhoneCall color={audienceTab === "recent" ? colors.primary : colors.textMuted} size={14} />
                 <Text style={[styles.audTabBtnText, audienceTab === "recent" && styles.audTabBtnTextActive]}>
                   Recent ({recentCallerNumbers.length})
                 </Text>
@@ -751,14 +760,14 @@ export default function CampaignsScreen() {
                     style={[styles.searchbar, { flex: 1, marginBottom: 0 }]}
                     inputStyle={{ fontSize: 13, color: colors.textPrimary }}
                     icon={() => <Search size={18} color={colors.primary} />}
-                    clearIcon={() => <X size={16} color="#94A3B8" />}
+                    clearIcon={() => <X size={16} color={colors.textPlaceholder} />}
                     placeholderTextColor={colors.textPlaceholder}
                   />
                   <TouchableOpacity
                     style={styles.syncContactsBtn}
                     onPress={handleSyncPhonebook}
                   >
-                    <RefreshCw color="#2563EB" size={16} />
+                    <RefreshCw color={colors.primary} size={16} />
                     <Text style={styles.syncContactsBtnText}>
                       {isSyncingContacts ? "Syncing..." : "Sync"}
                     </Text>
@@ -768,7 +777,7 @@ export default function CampaignsScreen() {
                 {/* Quick Selection Shortcuts */}
                 <View style={styles.quickSelectActionsRow}>
                   <TouchableOpacity style={styles.quickActionChip} onPress={selectAllFiltered}>
-                    <CheckCircle2 color="#2563EB" size={13} />
+                    <CheckCircle2 color={colors.primary} size={13} />
                     <Text style={styles.quickActionChipText}>
                       Select All ({filteredContacts.length})
                     </Text>
@@ -778,15 +787,15 @@ export default function CampaignsScreen() {
                     <TouchableOpacity
                       style={[
                         styles.quickActionChip,
-                        { backgroundColor: "#FEF3C7", borderColor: "#FDE68A" },
+                        { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
                       ]}
                       onPress={selectAllFavorites}
                     >
-                      <Star color="#D97706" fill="#F59E0B" size={13} />
+                      <Star color={colors.warning} fill={colors.warning} size={13} />
                       <Text
                         style={[
                           styles.quickActionChipText,
-                          { color: "#92400E", fontWeight: "700" },
+                          { color: colors.warningText, fontWeight: "700" },
                         ]}
                       >
                         All Favorites ({favoriteContacts.length})
@@ -806,7 +815,7 @@ export default function CampaignsScreen() {
                 {/* Empty State when no contacts */}
                 {audienceTab === "favorites" && favoriteContacts.length === 0 ? (
                   <View style={styles.emptyContactsNotice}>
-                    <Star color="#D97706" size={32} />
+                    <Star color={colors.warning} size={32} />
                     <Text style={styles.emptyNoticeTitle}>No Favorite Contacts Yet</Text>
                     <Text style={styles.emptyNoticeSub}>
                       Switch to "Contacts" tab and tap the ⭐ star icon next to contacts, or select contacts and tap "Favorite All".
@@ -823,7 +832,7 @@ export default function CampaignsScreen() {
                   </View>
                 ) : contacts.length === 0 ? (
                   <View style={styles.emptyContactsNotice}>
-                    <Users color="#94A3B8" size={32} />
+                    <Users color={colors.textPlaceholder} size={32} />
                     <Text style={styles.emptyNoticeTitle}>No Phonebook Contacts Found</Text>
                     <Text style={styles.emptyNoticeSub}>
                       Tap below to sync contacts from your device, or use the "Type / Paste" tab above to add numbers directly.
@@ -832,7 +841,9 @@ export default function CampaignsScreen() {
                       mode="contained"
                       icon={() => <RefreshCw color="white" size={14} />}
                       onPress={handleSyncPhonebook}
-                      style={{ marginTop: 8, backgroundColor: "#2563EB" }}
+                      buttonColor={colors.primary}
+                      textColor="#FFFFFF"
+                      style={{ marginTop: 8 }}
                       loading={isSyncingContacts}
                     >
                       Sync Contacts Now
@@ -840,7 +851,7 @@ export default function CampaignsScreen() {
                   </View>
                 ) : filteredContacts.length === 0 ? (
                   <View style={styles.noMatchNotice}>
-                    <Text style={{ color: "#64748B", fontSize: 12 }}>
+                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>
                       No contacts matching "{searchQuery}".
                     </Text>
                   </View>
@@ -865,7 +876,7 @@ export default function CampaignsScreen() {
                             <View
                               style={[
                                 styles.contactAvatar,
-                                isSelected && { backgroundColor: "#2563EB" },
+                                isSelected && { backgroundColor: colors.primary },
                               ]}
                             >
                               <Text
@@ -882,14 +893,14 @@ export default function CampaignsScreen() {
                                 <Text
                                   style={[
                                     styles.contactListName,
-                                    isSelected && { color: "#1D4ED8", fontWeight: "700" },
+                                    isSelected && { color: colors.primary, fontWeight: "700" },
                                   ]}
                                   numberOfLines={1}
                                 >
                                   {c.name}
                                 </Text>
                                 {c.favorite && (
-                                  <Star color="#F59E0B" fill="#F59E0B" size={12} />
+                                  <Star color={colors.warning} fill={colors.warning} size={12} />
                                 )}
                               </View>
                               <Text style={styles.contactListNumber}>{c.number}</Text>
@@ -903,8 +914,8 @@ export default function CampaignsScreen() {
                             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                           >
                             <Star
-                              color={c.favorite ? "#F59E0B" : "#CBD5E1"}
-                              fill={c.favorite ? "#F59E0B" : "transparent"}
+                              color={c.favorite ? colors.warning : colors.borderInput}
+                              fill={c.favorite ? colors.warning : "transparent"}
                               size={18}
                             />
                           </TouchableOpacity>
@@ -920,7 +931,7 @@ export default function CampaignsScreen() {
                             {isSelected ? (
                               <Check color="#FFFFFF" size={14} />
                             ) : (
-                              <Plus color="#94A3B8" size={14} />
+                              <Plus color={colors.textPlaceholder} size={14} />
                             )}
                           </TouchableOpacity>
                         </View>
@@ -990,12 +1001,12 @@ export default function CampaignsScreen() {
             {audienceTab === "recent" && (
               <View style={styles.tabContentCard}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                  <Text style={{ fontSize: 12, fontWeight: "700", color: "#334155" }}>
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textSecondary }}>
                     Recent Call Leads ({recentCallerNumbers.length}):
                   </Text>
                   {recentCallerNumbers.length > 0 && (
                     <TouchableOpacity onPress={handleAddRecentCallers}>
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: "#2563EB" }}>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: colors.primary }}>
                         + Add All Recent
                       </Text>
                     </TouchableOpacity>
@@ -1004,7 +1015,7 @@ export default function CampaignsScreen() {
 
                 {recentCallerNumbers.length === 0 ? (
                   <View style={styles.noMatchNotice}>
-                    <Text style={{ color: "#64748B", fontSize: 12 }}>
+                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>
                       No incoming or missed calls recorded in logs yet.
                     </Text>
                   </View>
@@ -1023,7 +1034,7 @@ export default function CampaignsScreen() {
                           onPress={() => toggleContact(num)}
                         >
                           <View style={styles.contactAvatar}>
-                            <PhoneCall color="#2563EB" size={14} />
+                            <PhoneCall color={colors.primary} size={14} />
                           </View>
                           <View style={{ flex: 1, marginHorizontal: 10 }}>
                             <Text style={styles.contactListName}>
@@ -1040,7 +1051,7 @@ export default function CampaignsScreen() {
                             {isSelected ? (
                               <Check color="#FFFFFF" size={14} />
                             ) : (
-                              <Plus color="#94A3B8" size={14} />
+                              <Plus color={colors.textPlaceholder} size={14} />
                             )}
                           </View>
                         </TouchableOpacity>
@@ -1097,513 +1108,535 @@ export default function CampaignsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F8FAFC",
-  },
-  header: {
-    backgroundColor: "#FFFFFF",
-    elevation: 2,
-    paddingHorizontal: 12,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#0F172A",
-  },
-  newCampaignBtn: {
-    backgroundColor: "#2563EB",
-    borderRadius: 8,
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  quotaBanner: {
-    backgroundColor: "#EFF6FF",
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-    marginBottom: 16,
-  },
-  quotaContent: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  quotaTitle: {
-    fontSize: 12,
-    color: "#1E40AF",
-    fontWeight: "600",
-  },
-  quotaNumber: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: "#1E3A8A",
-    marginTop: 2,
-  },
-  quotaChip: {
-    backgroundColor: "#DBEAFE",
-  },
-  sectionHeader: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#475569",
-    marginBottom: 10,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  campaignCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    elevation: 2,
-    marginBottom: 12,
-  },
-  campaignHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  campTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#0F172A",
-    marginRight: 8,
-  },
-  statusBadge: {
-    fontSize: 10,
-    fontWeight: "700",
-  },
-  campDate: {
-    fontSize: 11,
-    color: "#94A3B8",
-    marginTop: 2,
-  },
-  playBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "#2563EB",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  campMsgPreview: {
-    fontSize: 13,
-    color: "#475569",
-    marginTop: 8,
-    lineHeight: 18,
-  },
-  campProgressRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 4,
-  },
-  campProgressText: {
-    fontSize: 11,
-    color: "#64748B",
-  },
-  campPercentText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#2563EB",
-  },
-  progressBar: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#E2E8F0",
-  },
-  campFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 8,
-  },
-  campCategoryText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#64748B",
-  },
-  emptyCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    marginTop: 20,
-  },
-  emptyContent: {
-    alignItems: "center",
-    paddingVertical: 30,
-    paddingHorizontal: 20,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#0F172A",
-    marginTop: 12,
-  },
-  emptyDesc: {
-    fontSize: 13,
-    color: "#64748B",
-    textAlign: "center",
-    marginTop: 6,
-    lineHeight: 18,
-  },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: "#F8FAFC",
-  },
-  modalScroll: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  modalInput: {
-    marginBottom: 12,
-    backgroundColor: "#FFFFFF",
-  },
-  modalLabel: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#334155",
-    marginBottom: 6,
-  },
-  modalChip: {
-    marginRight: 8,
-    backgroundColor: "#EFF6FF",
-  },
-  tagsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    marginBottom: 10,
-  },
-  tagBadge: {
-    backgroundColor: "#EFF6FF",
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  tagText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#2563EB",
-  },
-  previewBox: {
-    backgroundColor: "#F1F5F9",
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  previewLabel: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#64748B",
-    textTransform: "uppercase",
-  },
-  previewBubble: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 8,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  previewText: {
-    fontSize: 13,
-    color: "#1E293B",
-    lineHeight: 19,
-  },
-  searchbar: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 8,
-    marginBottom: 10,
-    height: 44,
-  },
-  contactChipsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    marginBottom: 14,
-  },
-  contactChip: {
-    backgroundColor: "#FFFFFF",
-  },
-  impactCard: {
-    backgroundColor: "#ECFDF5",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#A7F3D0",
-    marginBottom: 16,
-  },
-  impactTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#065F46",
-  },
-  impactDesc: {
-    fontSize: 11,
-    color: "#047857",
-    marginTop: 2,
-  },
-  actionBtnRow: {
-    marginTop: 10,
-  },
-  modalBtn: {
-    borderRadius: 10,
-    paddingVertical: 4,
-  },
-  audienceSectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 6,
-  },
-  audienceSubtitle: {
-    fontSize: 11,
-    color: "#64748B",
-    marginTop: 1,
-  },
-  clearBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#FEE2E2",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  clearBtnText: {
-    fontSize: 11,
-    color: "#DC2626",
-    fontWeight: "700",
-  },
-  favBulkBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#FEF3C7",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "#FDE68A",
-  },
-  favBulkBtnText: {
-    fontSize: 11,
-    color: "#92400E",
-    fontWeight: "700",
-  },
-  starToggleBtn: {
-    padding: 6,
-    marginRight: 4,
-  },
-  selectedPillsContainer: {
-    backgroundColor: "#EFF6FF",
-    borderRadius: 10,
-    padding: 8,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-  },
-  selectedPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#DBEAFE",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 14,
-    marginRight: 6,
-    borderWidth: 1,
-    borderColor: "#93C5FD",
-  },
-  selectedPillText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#1E40AF",
-  },
-  removePillBtn: {
-    marginLeft: 4,
-    padding: 2,
-  },
-  audienceTabsRow: {
-    flexDirection: "row",
-    backgroundColor: "#F1F5F9",
-    borderRadius: 10,
-    padding: 3,
-    marginBottom: 10,
-  },
-  audTabBtn: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    paddingVertical: 7,
-    borderRadius: 8,
-  },
-  audTabBtnActive: {
-    backgroundColor: "#FFFFFF",
-    elevation: 1,
-  },
-  audTabBtnText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#64748B",
-  },
-  audTabBtnTextActive: {
-    color: "#2563EB",
-    fontWeight: "700",
-  },
-  tabContentCard: {
-    backgroundColor: "#F8FAFC",
-    borderRadius: 12,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-    marginBottom: 12,
-  },
-  syncContactsBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#EFF6FF",
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-    justifyContent: "center",
-  },
-  syncContactsBtnText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#2563EB",
-  },
-  quickSelectActionsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 8,
-  },
-  quickActionChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "#CBD5E1",
-  },
-  quickActionChipText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#334155",
-  },
-  emptyContactsNotice: {
-    alignItems: "center",
-    paddingVertical: 16,
-    paddingHorizontal: 12,
-  },
-  emptyNoticeTitle: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#334155",
-    marginTop: 6,
-  },
-  emptyNoticeSub: {
-    fontSize: 11,
-    color: "#64748B",
-    textAlign: "center",
-    marginTop: 4,
-    lineHeight: 16,
-  },
-  noMatchNotice: {
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  contactsScrollList: {
-    maxHeight: 220,
-  },
-  loadMoreBtn: {
-    paddingVertical: 10,
-    backgroundColor: "#EFF6FF",
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    marginVertical: 6,
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-  },
-  loadMoreBtnText: {
-    color: "#2563EB",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  contactListItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 8,
-    marginBottom: 5,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  contactListItemSelected: {
-    backgroundColor: "#EFF6FF",
-    borderColor: "#93C5FD",
-  },
-  contactAvatar: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#E2E8F0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  contactAvatarText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#475569",
-  },
-  contactListName: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#1E293B",
-  },
-  contactListNumber: {
-    fontSize: 11,
-    color: "#64748B",
-    marginTop: 1,
-  },
-  checkboxPill: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: "#F1F5F9",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  checkboxPillActive: {
-    backgroundColor: "#2563EB",
-  },
-  manualInputNotice: {
-    fontSize: 11,
-    color: "#475569",
-    marginBottom: 6,
-  },
-  manualTextInput: {
-    backgroundColor: "#FFFFFF",
-    fontSize: 13,
-    marginBottom: 8,
-  },
-  manualActionsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-});
+const createStyles = (c: AppColorPalette, isDark: boolean) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: c.bgCanvas,
+    },
+    header: {
+      backgroundColor: c.bgCanvas,
+      elevation: 0,
+      paddingHorizontal: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    headerTitle: {
+      fontSize: 18,
+      fontWeight: "700",
+      color: c.textPrimary,
+    },
+    newCampaignBtn: {
+      backgroundColor: c.primary,
+      borderRadius: 8,
+    },
+    scrollContent: {
+      padding: 16,
+      paddingBottom: 40,
+    },
+    quotaBanner: {
+      backgroundColor: c.primaryLight,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      marginBottom: 16,
+    },
+    quotaContent: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    quotaTitle: {
+      fontSize: 12,
+      color: c.primary,
+      fontWeight: "600",
+    },
+    quotaNumber: {
+      fontSize: 18,
+      fontWeight: "800",
+      color: c.textPrimary,
+      marginTop: 2,
+    },
+    quotaChip: {
+      backgroundColor: c.textPrimary,
+    },
+    sectionHeader: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: c.textSecondary,
+      marginBottom: 10,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+    campaignCard: {
+      backgroundColor: c.bgCard,
+      borderRadius: 16,
+      elevation: 1,
+      marginBottom: 12,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    campaignHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    campTitle: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: c.textPrimary,
+      marginRight: 8,
+    },
+    statusBadge: {
+      fontSize: 10,
+      fontWeight: "700",
+    },
+    campDate: {
+      fontSize: 11,
+      color: c.textPlaceholder,
+      marginTop: 2,
+    },
+    playBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: 16,
+      backgroundColor: c.primary,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    campMsgPreview: {
+      fontSize: 13,
+      color: c.textSecondary,
+      marginTop: 8,
+      lineHeight: 18,
+    },
+    campProgressRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginBottom: 4,
+    },
+    campProgressText: {
+      fontSize: 11,
+      color: c.textMuted,
+    },
+    campPercentText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: c.primary,
+    },
+    progressBar: {
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: c.bgCardSubtle,
+    },
+    campFooter: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 8,
+    },
+    campCategoryText: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: c.textMuted,
+    },
+    emptyCard: {
+      backgroundColor: c.bgCard,
+      borderRadius: 16,
+      marginTop: 20,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    emptyContent: {
+      alignItems: "center",
+      paddingVertical: 30,
+      paddingHorizontal: 20,
+    },
+    emptyTitle: {
+      fontSize: 18,
+      fontWeight: "700",
+      color: c.textPrimary,
+      marginTop: 12,
+    },
+    emptyDesc: {
+      fontSize: 13,
+      color: c.textMuted,
+      textAlign: "center",
+      marginTop: 6,
+      lineHeight: 18,
+    },
+    modalContainer: {
+      flex: 1,
+      backgroundColor: c.bgCanvas,
+    },
+    modalScroll: {
+      padding: 16,
+      paddingBottom: 40,
+    },
+    modalInput: {
+      marginBottom: 12,
+      backgroundColor: c.bgInput,
+    },
+    modalLabel: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: c.textSecondary,
+      marginBottom: 6,
+    },
+    modalChip: {
+      marginRight: 8,
+      backgroundColor: c.bgCardSubtle,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    tagsRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 6,
+      marginBottom: 10,
+    },
+    tagBadge: {
+      backgroundColor: c.primaryLight,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 6,
+    },
+    tagText: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: c.primary,
+    },
+    previewBox: {
+      backgroundColor: c.bgCardSubtle,
+      borderRadius: 10,
+      padding: 10,
+      marginBottom: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    previewLabel: {
+      fontSize: 10,
+      fontWeight: "700",
+      color: c.textMuted,
+      textTransform: "uppercase",
+    },
+    previewBubble: {
+      backgroundColor: c.bgCard,
+      borderRadius: 8,
+      padding: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    previewText: {
+      fontSize: 13,
+      color: c.textPrimary,
+      lineHeight: 19,
+    },
+    searchbar: {
+      backgroundColor: c.bgCard,
+      borderRadius: 8,
+      marginBottom: 10,
+      height: 44,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    contactChipsWrap: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 6,
+      marginBottom: 14,
+    },
+    contactChip: {
+      backgroundColor: c.bgCard,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    impactCard: {
+      backgroundColor: c.successBg,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.successBorder,
+      marginBottom: 16,
+    },
+    impactTitle: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: c.successText,
+    },
+    impactDesc: {
+      fontSize: 11,
+      color: c.successText,
+      marginTop: 2,
+    },
+    actionBtnRow: {
+      marginTop: 10,
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    modalBtn: {
+      borderRadius: 10,
+      paddingVertical: 4,
+    },
+    audienceSectionHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 6,
+    },
+    audienceSubtitle: {
+      fontSize: 11,
+      color: c.textMuted,
+      marginTop: 1,
+    },
+    clearBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: c.dangerBg,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 6,
+    },
+    clearBtnText: {
+      fontSize: 11,
+      color: c.dangerText,
+      fontWeight: "700",
+    },
+    favBulkBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: c.warningBg,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: c.warningBorder,
+    },
+    favBulkBtnText: {
+      fontSize: 11,
+      color: c.warningText,
+      fontWeight: "700",
+    },
+    starToggleBtn: {
+      padding: 6,
+      marginRight: 4,
+    },
+    selectedPillsContainer: {
+      backgroundColor: c.primaryLight,
+      borderRadius: 10,
+      padding: 8,
+      marginBottom: 10,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+    },
+    selectedPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: c.textPrimary,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 14,
+      marginRight: 6,
+      borderWidth: 1,
+      borderColor: c.textPrimary,
+    },
+    selectedPillText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: c.textInverse,
+    },
+    removePillBtn: {
+      marginLeft: 4,
+      padding: 2,
+    },
+    audienceTabsRow: {
+      flexDirection: "row",
+      backgroundColor: c.bgCardSubtle,
+      borderRadius: 10,
+      padding: 3,
+      marginBottom: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    audTabBtn: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 4,
+      paddingVertical: 7,
+      borderRadius: 8,
+    },
+    audTabBtnActive: {
+      backgroundColor: c.bgCard,
+      elevation: 1,
+    },
+    audTabBtnText: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: c.textMuted,
+    },
+    audTabBtnTextActive: {
+      color: c.primary,
+      fontWeight: "700",
+    },
+    tabContentCard: {
+      backgroundColor: c.bgCardSubtle,
+      borderRadius: 12,
+      padding: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+      marginBottom: 12,
+    },
+    syncContactsBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: c.primaryLight,
+      paddingHorizontal: 12,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      justifyContent: "center",
+    },
+    syncContactsBtnText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: c.primary,
+    },
+    quickSelectActionsRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginBottom: 8,
+      flexWrap: "wrap",
+    },
+    quickActionChip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: c.bgCard,
+      paddingHorizontal: 8,
+      paddingVertical: 5,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: c.borderInput,
+    },
+    quickActionChipText: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: c.textSecondary,
+    },
+    emptyContactsNotice: {
+      alignItems: "center",
+      paddingVertical: 16,
+      paddingHorizontal: 12,
+    },
+    emptyNoticeTitle: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: c.textPrimary,
+      marginTop: 6,
+    },
+    emptyNoticeSub: {
+      fontSize: 11,
+      color: c.textMuted,
+      textAlign: "center",
+      marginTop: 4,
+      lineHeight: 16,
+    },
+    noMatchNotice: {
+      paddingVertical: 12,
+      alignItems: "center",
+    },
+    contactsScrollList: {
+      maxHeight: 220,
+    },
+    loadMoreBtn: {
+      paddingVertical: 10,
+      backgroundColor: c.primaryLight,
+      borderRadius: 8,
+      alignItems: "center",
+      justifyContent: "center",
+      marginVertical: 6,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+    },
+    loadMoreBtnText: {
+      color: c.primary,
+      fontSize: 12,
+      fontWeight: "700",
+    },
+    contactListItem: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: c.bgCard,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      borderRadius: 8,
+      marginBottom: 5,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    contactListItemSelected: {
+      backgroundColor: c.primaryLight,
+      borderColor: c.primaryBorder,
+    },
+    contactAvatar: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: c.bgCardSubtle,
+      borderWidth: 1,
+      borderColor: c.border,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    contactAvatarText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: c.textSecondary,
+    },
+    contactListName: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: c.textPrimary,
+    },
+    contactListNumber: {
+      fontSize: 11,
+      color: c.textMuted,
+      marginTop: 1,
+    },
+    checkboxPill: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: c.bgCardSubtle,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    checkboxPillActive: {
+      backgroundColor: c.primary,
+    },
+    manualInputNotice: {
+      fontSize: 11,
+      color: c.textSecondary,
+      marginBottom: 6,
+    },
+    manualTextInput: {
+      backgroundColor: c.bgInput,
+      fontSize: 13,
+      marginBottom: 8,
+    },
+    manualActionsRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+  });
 

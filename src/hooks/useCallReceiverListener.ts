@@ -1,5 +1,6 @@
 import { useEffect, useContext, useRef } from "react";
 import {
+  AppState,
   NativeEventEmitter,
   NativeModules,
   PermissionsAndroid,
@@ -7,6 +8,11 @@ import {
 } from "react-native";
 import { AppContext } from "../context/AppContext";
 import { sendTheSms } from "../services/smsService";
+import {
+  notifyWhatsAppFollowUp,
+  openWhatsAppWithText,
+  sendWhatsAppCloudApi,
+} from "../services/callService";
 
 const { CallModule } = NativeModules;
 
@@ -18,6 +24,7 @@ export function useCallReceiverListener() {
     addLog,
     replaceTags,
     incrementQuota,
+    refreshCallLogs,
   } = useContext(AppContext);
 
   // Keep references to latest state without triggering re-subscription
@@ -28,6 +35,7 @@ export function useCallReceiverListener() {
     addLog,
     replaceTags,
     incrementQuota,
+    refreshCallLogs,
   });
 
   useEffect(() => {
@@ -38,6 +46,7 @@ export function useCallReceiverListener() {
       addLog,
       replaceTags,
       incrementQuota,
+      refreshCallLogs,
     };
   }, [
     automations,
@@ -46,6 +55,7 @@ export function useCallReceiverListener() {
     addLog,
     replaceTags,
     incrementQuota,
+    refreshCallLogs,
   ]);
 
   useEffect(() => {
@@ -54,6 +64,7 @@ export function useCallReceiverListener() {
     let subMissed: any;
     let subCompleted: any;
     let subFallback: any;
+    let subCallLogUpdated: any;
 
     const setup = async () => {
       try {
@@ -129,12 +140,14 @@ export function useCallReceiverListener() {
         subFallback = eventEmitter.addListener(
           "MissedOrEndedCall",
           async (number) => {
-            // Handled if specific events weren't caught
             if (!number) {
               try {
                 const details = await CallModule.getLastCallDetails();
                 if (details?.number && details.type !== "OUTGOING") {
-                  const type = details.type === "MISSED" || details.type === "REJECTED" ? "missed" : "completed";
+                  const type =
+                    details.type === "MISSED" || details.type === "REJECTED"
+                      ? "missed"
+                      : "completed";
                   await handleCallTrigger(details.number, type);
                 }
               } catch (e) {
@@ -143,6 +156,11 @@ export function useCallReceiverListener() {
             }
           }
         );
+
+        // 4. Refresh Call Log whenever any call ends
+        subCallLogUpdated = eventEmitter.addListener("CallLogUpdated", () => {
+          stateRef.current.refreshCallLogs(true);
+        });
 
         CallModule.startListening();
       } catch (err) {
@@ -156,6 +174,7 @@ export function useCallReceiverListener() {
       subMissed?.remove();
       subCompleted?.remove();
       subFallback?.remove();
+      subCallLogUpdated?.remove();
       try {
         CallModule?.stopListening();
       } catch (e) {}
@@ -195,8 +214,13 @@ export function useCallReceiverListener() {
     let phone = rawNumber;
     if (!phone) {
       try {
-        const details = await CallModule.getLastCallDetails();
+        let details = await CallModule.getLastCallDetails();
         phone = details?.number || (await CallModule.getLastCallNumber());
+        if (!phone || phone === "Unknown") {
+          await new Promise<void>((resolve) => setTimeout(() => resolve(), 900));
+          details = await CallModule.getLastCallDetails();
+          phone = details?.number || (await CallModule.getLastCallNumber());
+        }
       } catch (e) {
         console.error("Failed to query last number", e);
       }
@@ -207,21 +231,10 @@ export function useCallReceiverListener() {
       return;
     }
 
-    // Clean phone number
     const cleanPhone = phone.replace(/[^0-9+]/g, "");
+    const cleanLast10 = cleanPhone.replace(/[^0-9]/g, "").slice(-10);
 
-    // 1. Check if trigger rule is enabled
-    const isMissed = triggerType === "missed";
-    const isEnabled = isMissed
-      ? currentAuto.missedCallEnabled
-      : currentAuto.callEndedEnabled;
-
-    if (!isEnabled) {
-      console.log(`ℹ️ Auto-reply for ${triggerType} call is disabled.`);
-      return;
-    }
-
-    // 2. Check Working Hours
+    // 1. Working Hours check
     if (
       currentAuto.workingHoursOnly &&
       !isWithinWorkingHours(
@@ -233,74 +246,162 @@ export function useCallReceiverListener() {
       return;
     }
 
-    // 3. Check Blocklist / Exclusions
+    // 2. Contact lookup & Blocklist / Spam exclusions
     const contactMatch = currentContacts.find(
       (c) =>
         c.number.replace(/[^0-9+]/g, "") === cleanPhone ||
-        cleanPhone.endsWith(c.number.replace(/[^0-9]/g, "").slice(-10))
+        (cleanLast10.length >= 7 &&
+          cleanPhone.endsWith(c.number.replace(/[^0-9]/g, "").slice(-10)))
     );
 
-    if (contactMatch?.blocked) {
-      console.log(`🚫 Contact ${cleanPhone} is marked as Blocked/VIP. Skipping.`);
+    if (contactMatch?.blocked || contactMatch?.callBlocked) {
+      console.log(`🚫 Contact ${cleanPhone} is Excluded/Blocked. Skipping.`);
       return;
     }
 
-    // 4. Anti-Spam / Rate-Limiting Check
+    const isMissed = triggerType === "missed";
     const cooldownMs = (currentAuto.antiSpamHours || 24) * 60 * 60 * 1000;
     const nowTime = Date.now();
-    const alreadySentRecently = currentLogs.some((l) => {
-      const isSamePhone =
-        l.number.replace(/[^0-9+]/g, "") === cleanPhone ||
-        cleanPhone.endsWith(l.number.replace(/[^0-9]/g, "").slice(-10));
-      const logTime = l.timestamp ? new Date(l.timestamp).getTime() : l.id;
-      return isSamePhone && l.status === "sent" && nowTime - logTime < cooldownMs;
-    });
 
-    if (alreadySentRecently) {
-      console.log(
-        `⚠️ Message already sent to ${cleanPhone} within ${currentAuto.antiSpamHours}h cooldown. Skipping.`
-      );
-      return;
+    const isSamePhoneLog = (lNum: string) =>
+      lNum.replace(/[^0-9+]/g, "") === cleanPhone ||
+      (cleanLast10.length >= 7 &&
+        cleanPhone.endsWith(lNum.replace(/[^0-9]/g, "").slice(-10)));
+
+    // ── 3A. Carrier SMS Auto-Reply ───────────────────────────────────────────
+    const smsEnabled = isMissed
+      ? currentAuto.missedCallEnabled
+      : currentAuto.callEndedEnabled;
+
+    if (smsEnabled) {
+      const smsSentRecently = currentLogs.some((l) => {
+        const isSmsTrigger =
+          !l.trigger ||
+          l.trigger === "missed_call" ||
+          l.trigger === "call_ended" ||
+          l.trigger === "reject_sms";
+        const logTime = l.timestamp ? new Date(l.timestamp).getTime() : l.id;
+        return (
+          isSmsTrigger &&
+          isSamePhoneLog(l.number) &&
+          l.status === "sent" &&
+          nowTime - logTime < cooldownMs
+        );
+      });
+
+      if (!smsSentRecently) {
+        const rawTemplate = isMissed
+          ? currentAuto.missedCallTemplate
+          : currentAuto.callEndedTemplate;
+
+        if (rawTemplate?.trim()) {
+          const finalMessage = doReplaceTags(rawTemplate, contactMatch?.name);
+          const res = await sendTheSms(
+            cleanPhone,
+            finalMessage,
+            currentAuto.selectedSimId
+          );
+          const usedParts = res.parts || 1;
+
+          await doIncrement(currentAuto.selectedSimId, res.success ? usedParts : 0);
+          await doAddLog({
+            number: cleanPhone,
+            contactName: contactMatch?.name,
+            message: finalMessage,
+            status: res.success ? "sent" : "failed",
+            parts: usedParts,
+            trigger: isMissed ? "missed_call" : "call_ended",
+          });
+        }
+      }
     }
 
-    // 5. Template selection & dynamic tag replacement
-    const rawTemplate = isMissed
-      ? currentAuto.missedCallTemplate
-      : currentAuto.callEndedTemplate;
+    // ── 3B. WhatsApp Auto-Message (Missed Call / Call Ended) ─────────────────
+    const waEnabled = isMissed
+      ? Boolean(currentAuto.whatsappMissedCallEnabled)
+      : Boolean(currentAuto.whatsappCallEndedEnabled);
 
-    if (!rawTemplate?.trim()) {
-      console.log("⚠️ No template configured for this trigger.");
-      return;
-    }
-
-    const finalMessage = doReplaceTags(rawTemplate, contactMatch?.name);
-
-    // 7. Dispatch SMS
-    console.log(`🚀 Dispatching auto-reply to ${cleanPhone}...`);
-    const res = await sendTheSms(cleanPhone, finalMessage, currentAuto.selectedSimId);
-    const usedParts = res.parts || 1;
-
-    if (res.success) {
-      await doIncrement(currentAuto.selectedSimId, usedParts);
-      await doAddLog({
-        number: cleanPhone,
-        contactName: contactMatch?.name,
-        message: finalMessage,
-        status: "sent",
-        parts: usedParts,
-        trigger: isMissed ? "missed_call" : "call_ended",
+    if (waEnabled) {
+      const waSentRecently = currentLogs.some((l) => {
+        const isWaTrigger =
+          l.trigger === "whatsapp_missed" || l.trigger === "whatsapp_ended";
+        const logTime = l.timestamp ? new Date(l.timestamp).getTime() : l.id;
+        return (
+          isWaTrigger &&
+          isSamePhoneLog(l.number) &&
+          l.status === "sent" &&
+          nowTime - logTime < cooldownMs
+        );
       });
-      console.log(`✅ Auto-reply SMS dispatched successfully (${usedParts} carrier SMS)!`);
-    } else {
-      await doAddLog({
-        number: cleanPhone,
-        contactName: contactMatch?.name,
-        message: finalMessage,
-        status: "failed",
-        parts: usedParts,
-        trigger: isMissed ? "missed_call" : "call_ended",
-      });
-      console.error("❌ Auto-reply SMS dispatch failed:", res.message);
+
+      if (!waSentRecently) {
+        const waTemplate = isMissed
+          ? currentAuto.whatsappMissedCallTemplate
+          : currentAuto.whatsappCallEndedTemplate;
+
+        if (waTemplate?.trim()) {
+          const finalWaMessage = doReplaceTags(waTemplate, contactMatch?.name);
+          const countryCode = currentAuto.whatsappCountryCode || "91";
+          const appPref = currentAuto.whatsappAppPreference || "auto";
+          const waTrigger = isMissed ? "whatsapp_missed" : "whatsapp_ended";
+
+          if (
+            currentAuto.whatsappCloudApiEnabled &&
+            currentAuto.whatsappPhoneNumberId?.trim() &&
+            currentAuto.whatsappAccessToken?.trim()
+          ) {
+            const cloudRes = await sendWhatsAppCloudApi(
+              currentAuto.whatsappPhoneNumberId,
+              currentAuto.whatsappAccessToken,
+              cleanPhone,
+              finalWaMessage,
+              countryCode
+            );
+            if (cloudRes.success) {
+              await doAddLog({
+                number: cleanPhone,
+                contactName: contactMatch?.name,
+                message: finalWaMessage,
+                status: "sent",
+                parts: 1,
+                trigger: waTrigger,
+              });
+              return;
+            }
+          }
+
+          // Fallback or standard WhatsApp mode: auto-open if foreground & enabled, else post 1-tap notification
+          let openedDirect = false;
+          if (currentAuto.whatsappAutoOpen && AppState.currentState === "active") {
+            openedDirect = await openWhatsAppWithText(
+              cleanPhone,
+              finalWaMessage,
+              appPref,
+              countryCode
+            );
+          }
+
+          if (!openedDirect) {
+            await notifyWhatsAppFollowUp(
+              cleanPhone,
+              contactMatch?.name,
+              finalWaMessage,
+              isMissed,
+              appPref,
+              countryCode
+            );
+          }
+
+          await doAddLog({
+            number: cleanPhone,
+            contactName: contactMatch?.name,
+            message: openedDirect ? finalWaMessage : `[WhatsApp Prompt] ${finalWaMessage}`,
+            status: "sent",
+            parts: 1,
+            trigger: waTrigger,
+          });
+        }
+      }
     }
   };
 }

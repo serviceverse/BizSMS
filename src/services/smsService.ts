@@ -337,3 +337,206 @@ export async function sendTheSms(
     };
   }
 }
+
+// ── SMS Inbox, Rule Matching (Important / Flushing), Bulk Delete ─────────────
+
+export type InboxSmsItem = {
+  id: string;
+  threadId: string;
+  address: string;
+  contactName?: string;
+  body: string;
+  date: number;
+  type: "inbox" | "sent" | "draft" | "outbox" | "failed" | "other";
+  read: boolean;
+  subId: number;
+  simSlotIndex?: number;
+};
+
+export type SmsRule = {
+  id: string;
+  pattern: string;
+  label: string;
+  matchType: "extension" | "exact";
+  createdAt: number;
+};
+
+export type PendingFlushItem = {
+  smsId: string;
+  address: string;
+  preview: string;
+  date: number;
+  expiresAt: number;
+};
+
+/**
+ * Extracts operator/company extension from carrier DLT headers (e.g. "JM-JIOINF" -> "JIOINF", "AX-HDFCBK-S" -> "HDFCBK").
+ */
+export function extractSenderExtension(address: string): string {
+  const trimmed = (address || "").trim().toUpperCase();
+  if (!trimmed) return "";
+  let work = trimmed;
+  const prefixMatch = work.match(/^[A-Z0-9]{2}[-_](.+)$/);
+  if (prefixMatch && prefixMatch[1]) {
+    work = prefixMatch[1];
+  }
+  const suffixMatch = work.match(/^(.+?)[-_][SPTG]$/);
+  if (suffixMatch && suffixMatch[1]) {
+    work = suffixMatch[1];
+  }
+  return work;
+}
+
+export function matchesSmsRule(address: string, rule: SmsRule): boolean {
+  const pattern = (rule.pattern || "").trim();
+  if (!pattern || !address) return false;
+
+  const upperAddr = address.trim().toUpperCase();
+  const upperPattern = pattern.toUpperCase();
+  const candDigits = address.replace(/[^0-9]/g, "");
+  const patDigits = pattern.replace(/[^0-9]/g, "");
+
+  if (rule.matchType === "exact") {
+    if (candDigits.length >= 7 && patDigits.length >= 7) {
+      return candDigits.slice(-10) === patDigits.slice(-10) || candDigits === patDigits;
+    }
+    return upperAddr === upperPattern;
+  }
+
+  if (
+    patDigits.length >= 7 &&
+    candDigits.length >= 7 &&
+    (candDigits.slice(-10) === patDigits.slice(-10) || candDigits.includes(patDigits))
+  ) {
+    return true;
+  }
+
+  const addrExt = extractSenderExtension(upperAddr);
+  const patExt = extractSenderExtension(upperPattern);
+
+  return (
+    upperAddr.includes(upperPattern) ||
+    (Boolean(addrExt) &&
+      Boolean(patExt) &&
+      (addrExt.includes(patExt) || patExt.includes(addrExt)))
+  );
+}
+
+export function matchesAnySmsRule(address: string, rules: SmsRule[]): SmsRule | undefined {
+  for (const r of rules) {
+    if (matchesSmsRule(address, r)) return r;
+  }
+  return undefined;
+}
+
+export async function isDefaultSmsApp(): Promise<boolean> {
+  if (Platform.OS !== "android" || !SmsModule?.isDefaultSmsApp) return false;
+  try {
+    return Boolean(await SmsModule.isDefaultSmsApp());
+  } catch {
+    return false;
+  }
+}
+
+export async function requestDefaultSmsApp(): Promise<boolean> {
+  if (Platform.OS !== "android" || !SmsModule?.requestDefaultSmsApp) return false;
+  try {
+    return Boolean(await SmsModule.requestDefaultSmsApp());
+  } catch (e) {
+    console.warn("requestDefaultSmsApp error:", e);
+    return false;
+  }
+}
+
+export async function fetchDeviceSmsInbox(
+  limit: number = 400,
+  offset: number = 0
+): Promise<{ granted: boolean; items: InboxSmsItem[] }> {
+  if (Platform.OS !== "android" || !SmsModule?.getSmsInbox) {
+    return { granted: false, items: [] };
+  }
+  try {
+    let hasSms = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS);
+    if (!hasSms) {
+      const req = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_SMS);
+      hasSms = req === PermissionsAndroid.RESULTS.GRANTED;
+    }
+    if (!hasSms) return { granted: false, items: [] };
+
+    const items: InboxSmsItem[] = await SmsModule.getSmsInbox(limit, offset);
+    return { granted: true, items: Array.isArray(items) ? items : [] };
+  } catch (err: any) {
+    if (err?.code === "PERMISSION_DENIED") return { granted: false, items: [] };
+    console.warn("fetchDeviceSmsInbox error:", err);
+    return { granted: true, items: [] };
+  }
+}
+
+export async function markSmsThreadRead(threadId: string): Promise<boolean> {
+  if (Platform.OS !== "android" || !SmsModule?.markThreadAsRead) return false;
+  try {
+    return Boolean(await SmsModule.markThreadAsRead(threadId));
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteDeviceSmsMessages(ids: string[]): Promise<number> {
+  if (Platform.OS !== "android" || !SmsModule?.deleteSmsMessages || ids.length === 0) {
+    return 0;
+  }
+  return Number(await SmsModule.deleteSmsMessages(ids)) || 0;
+}
+
+export async function deleteDeviceSmsThreads(threadIds: string[]): Promise<number> {
+  if (Platform.OS !== "android" || !SmsModule?.deleteSmsThreads || threadIds.length === 0) {
+    return 0;
+  }
+  return Number(await SmsModule.deleteSmsThreads(threadIds)) || 0;
+}
+
+export async function flushMatchingSmsImmediately(): Promise<{
+  deletedCount: number;
+  pendingCount: number;
+}> {
+  if (Platform.OS !== "android" || !SmsModule?.flushMatchingSmsNow) {
+    return { deletedCount: 0, pendingCount: 0 };
+  }
+  try {
+    const res = await SmsModule.flushMatchingSmsNow();
+    return {
+      deletedCount: Number(res?.deletedCount) || 0,
+      pendingCount: Number(res?.pendingCount) || 0,
+    };
+  } catch {
+    return { deletedCount: 0, pendingCount: 0 };
+  }
+}
+
+export async function sweepExpiredFlushingSms(): Promise<{
+  deletedCount: number;
+  pendingCount: number;
+}> {
+  if (Platform.OS !== "android" || !SmsModule?.sweepExpiredFlushingSmsNow) {
+    return { deletedCount: 0, pendingCount: 0 };
+  }
+  try {
+    const res = await SmsModule.sweepExpiredFlushingSmsNow();
+    return {
+      deletedCount: Number(res?.deletedCount) || 0,
+      pendingCount: Number(res?.pendingCount) || 0,
+    };
+  } catch {
+    return { deletedCount: 0, pendingCount: 0 };
+  }
+}
+
+export async function getPendingFlushQueue(): Promise<PendingFlushItem[]> {
+  if (Platform.OS !== "android" || !SmsModule?.getPendingFlushQueue) return [];
+  try {
+    const list = await SmsModule.getPendingFlushQueue();
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}

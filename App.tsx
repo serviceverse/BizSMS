@@ -7,18 +7,18 @@ import TabNavigator from "./src/navigation/TabNavigator";
 import { AppProvider, AppContext } from "./src/context/AppContext";
 import { useCallReceiverListener } from "./src/hooks/useCallReceiverListener";
 import AuthGate from "./src/screens/AuthGate";
-import { paperTheme, navigationTheme, colors } from "./src/theme/theme";
+import { useAppTheme } from "./src/theme/theme";
 
 function Root() {
   useCallReceiverListener();
   return <TabNavigator />;
 }
 
-function MainNavigator() {
+function MainNavigator({ navTheme }: { navTheme: any }) {
   const { authenticated, setAuthenticated, syncClientProfile } = useContext(AppContext);
 
   return (
-    <NavigationContainer theme={navigationTheme}>
+    <NavigationContainer theme={navTheme}>
       {authenticated ? (
         <Root />
       ) : (
@@ -32,12 +32,17 @@ function MainNavigator() {
 }
 
 const App = () => {
+  const { isDark, colors, paperTheme, navigationTheme } = useAppTheme();
+
   return (
     <AppProvider>
       <PaperProvider theme={paperTheme}>
         <SafeAreaProvider>
-          <StatusBar barStyle="dark-content" backgroundColor={colors.bgCanvas} />
-          <MainNavigator />
+          <StatusBar
+            barStyle={isDark ? "light-content" : "dark-content"}
+            backgroundColor={colors.bgCanvas}
+          />
+          <MainNavigator navTheme={navigationTheme} />
         </SafeAreaProvider>
       </PaperProvider>
     </AppProvider>

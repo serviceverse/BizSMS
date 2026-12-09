@@ -1,24 +1,53 @@
 package com.msg
 
 import android.Manifest
+import android.app.Activity
+import android.app.role.RoleManager
+import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Telephony
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
 import java.util.Calendar
 import java.util.HashMap
 
 class SmsModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
+    private var defaultSmsPromise: Promise? = null
+
+    private val activityEventListener = object : BaseActivityEventListener() {
+        override fun onActivityResult(
+            activity: Activity,
+            requestCode: Int,
+            resultCode: Int,
+            data: Intent?
+        ) {
+            if (requestCode == REQ_DEFAULT_SMS_APP) {
+                val pending = defaultSmsPromise
+                defaultSmsPromise = null
+                pending?.resolve(SmsInboxHelper.isDefaultSmsApp(reactApplicationContext))
+            }
+        }
+    }
+
+    init {
+        reactContext.addActivityEventListener(activityEventListener)
+        SmsInboxHelper.attachReactContext(reactContext)
+    }
+
     override fun getName() = "SmsModule"
 
     @ReactMethod
@@ -323,6 +352,23 @@ class SmsModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaMod
                 smsManager.sendTextMessage(phoneNumber, null, message, null, null)
             }
 
+            // When BizSMS is Default SMS App, record outgoing message in system Sent box so it shows in threads
+            if (SmsInboxHelper.isDefaultSmsApp(context)) {
+                try {
+                    val values = ContentValues().apply {
+                        put(Telephony.Sms.ADDRESS, phoneNumber)
+                        put(Telephony.Sms.BODY, message)
+                        put(Telephony.Sms.DATE, System.currentTimeMillis())
+                        put(Telephony.Sms.READ, 1)
+                        put(Telephony.Sms.SEEN, 1)
+                        put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT)
+                        if (resolvedSubId >= 0) put("sub_id", resolvedSubId)
+                    }
+                    context.contentResolver.insert(Telephony.Sms.Sent.CONTENT_URI, values)
+                    SmsInboxHelper.emitInboxUpdated()
+                } catch (_: Exception) {}
+            }
+
             val result = Arguments.createMap()
             result.putBoolean("success", true)
             result.putInt("parts", parts.size)
@@ -331,5 +377,275 @@ class SmsModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaMod
         } catch (e: Exception) {
             promise.reject("SMS_FAILED", e.message, e)
         }
+    }
+
+    // ── SMS Inbox Reader, Default SMS Role, Delete & 5-Min Auto-Flush ────────
+
+    @ReactMethod
+    fun isDefaultSmsApp(promise: Promise) {
+        try {
+            promise.resolve(SmsInboxHelper.isDefaultSmsApp(reactApplicationContext))
+        } catch (_: Exception) {
+            promise.resolve(false)
+        }
+    }
+
+    @ReactMethod
+    fun requestDefaultSmsApp(promise: Promise) {
+        try {
+            val context = reactApplicationContext
+            if (SmsInboxHelper.isDefaultSmsApp(context)) {
+                promise.resolve(true)
+                return
+            }
+            val activity = context.currentActivity
+            if (activity == null) {
+                promise.reject("NO_ACTIVITY", "App must be open to change Default SMS App")
+                return
+            }
+
+            defaultSmsPromise?.resolve(false)
+            defaultSmsPromise = promise
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val rm = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+                if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_SMS)) {
+                    val intent = rm.createRequestRoleIntent(RoleManager.ROLE_SMS)
+                    activity.startActivityForResult(intent, REQ_DEFAULT_SMS_APP)
+                    return
+                }
+            }
+
+            val intent = Intent(Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT).apply {
+                putExtra(Telephony.Sms.Intents.EXTRA_PACKAGE_NAME, context.packageName)
+            }
+            activity.startActivityForResult(intent, REQ_DEFAULT_SMS_APP)
+        } catch (e: Exception) {
+            defaultSmsPromise = null
+            promise.reject("DEFAULT_SMS_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun getSmsInbox(limit: Int, offset: Int, promise: Promise) {
+        try {
+            val context = reactApplicationContext
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                promise.reject("PERMISSION_DENIED", "READ_SMS permission not granted")
+                return
+            }
+
+            val safeLimit = if (limit > 0) limit else 400
+            val safeOffset = if (offset >= 0) offset else 0
+            val contactMap = SmsInboxHelper.buildContactNameCache(context)
+
+            // Build subId -> simSlotIndex lookup map
+            val subToSlot = HashMap<Int, Int>()
+            try {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE)
+                    == PackageManager.PERMISSION_GRANTED
+                ) {
+                    val sm = context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+                    sm?.activeSubscriptionInfoList?.forEach { info ->
+                        subToSlot[info.subscriptionId] = info.simSlotIndex
+                    }
+                }
+            } catch (_: Exception) {}
+
+            val items = Arguments.createArray()
+            val cursor = context.contentResolver.query(
+                Telephony.Sms.CONTENT_URI,
+                null,
+                null,
+                null,
+                "${Telephony.Sms.DATE} DESC"
+            )
+
+            cursor?.use {
+                val idIdx = it.getColumnIndex(Telephony.Sms._ID)
+                val threadIdx = it.getColumnIndex(Telephony.Sms.THREAD_ID)
+                val addrIdx = it.getColumnIndex(Telephony.Sms.ADDRESS)
+                val bodyIdx = it.getColumnIndex(Telephony.Sms.BODY)
+                val dateIdx = it.getColumnIndex(Telephony.Sms.DATE)
+                val typeIdx = it.getColumnIndex(Telephony.Sms.TYPE)
+                val readIdx = it.getColumnIndex(Telephony.Sms.READ)
+                var subIdCol = it.getColumnIndex("sub_id")
+                if (subIdCol == -1) subIdCol = it.getColumnIndex("subscription_id")
+
+                if (it.moveToPosition(safeOffset)) {
+                    var count = 0
+                    do {
+                        val id = if (idIdx != -1) it.getString(idIdx) ?: "" else ""
+                        val threadId = if (threadIdx != -1) it.getString(threadIdx) ?: "" else ""
+                        val address = if (addrIdx != -1) it.getString(addrIdx) ?: "" else ""
+                        val body = if (bodyIdx != -1) it.getString(bodyIdx) ?: "" else ""
+                        val date = if (dateIdx != -1) it.getLong(dateIdx) else 0L
+                        val rawType = if (typeIdx != -1) it.getInt(typeIdx) else 1
+                        val isRead = if (readIdx != -1) it.getInt(readIdx) == 1 else true
+                        val subId = if (subIdCol != -1) it.getInt(subIdCol) else -1
+
+                        val typeStr = when (rawType) {
+                            Telephony.Sms.MESSAGE_TYPE_INBOX -> "inbox"
+                            Telephony.Sms.MESSAGE_TYPE_SENT -> "sent"
+                            Telephony.Sms.MESSAGE_TYPE_DRAFT -> "draft"
+                            Telephony.Sms.MESSAGE_TYPE_OUTBOX -> "outbox"
+                            Telephony.Sms.MESSAGE_TYPE_FAILED -> "failed"
+                            else -> "other"
+                        }
+
+                        val cleanDigits = address.replace(Regex("[^0-9]"), "")
+                        val last10 = if (cleanDigits.length > 10) cleanDigits.takeLast(10) else cleanDigits
+                        val resolvedName = if (last10.length >= 7) contactMap[last10] else null
+
+                        val map = Arguments.createMap().apply {
+                            putString("id", id)
+                            putString("threadId", threadId.ifBlank { address })
+                            putString("address", address.ifBlank { "Unknown" })
+                            if (!resolvedName.isNullOrBlank()) putString("contactName", resolvedName)
+                            putString("body", body)
+                            putDouble("date", date.toDouble())
+                            putString("type", typeStr)
+                            putBoolean("read", isRead)
+                            putInt("subId", subId)
+                            val slot = subToSlot[subId] ?: -1
+                            if (slot >= 0) putInt("simSlotIndex", slot)
+                        }
+                        items.pushMap(map)
+                        count++
+                    } while (count < safeLimit && it.moveToNext())
+                }
+            }
+
+            promise.resolve(items)
+        } catch (e: Exception) {
+            promise.reject("SMS_INBOX_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun markThreadAsRead(threadId: String, promise: Promise) {
+        try {
+            val context = reactApplicationContext
+            if (!SmsInboxHelper.isDefaultSmsApp(context) || threadId.isBlank()) {
+                promise.resolve(false)
+                return
+            }
+            val values = ContentValues().apply {
+                put(Telephony.Sms.READ, 1)
+                put(Telephony.Sms.SEEN, 1)
+            }
+            val updated = context.contentResolver.update(
+                Telephony.Sms.CONTENT_URI,
+                values,
+                "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.READ} = 0",
+                arrayOf(threadId)
+            )
+            promise.resolve(updated > 0)
+        } catch (_: Exception) {
+            promise.resolve(false)
+        }
+    }
+
+    @ReactMethod
+    fun deleteSmsMessages(ids: ReadableArray, promise: Promise) {
+        try {
+            val context = reactApplicationContext
+            if (!SmsInboxHelper.isDefaultSmsApp(context)) {
+                promise.reject("NOT_DEFAULT_SMS", "Set BizSMS as Default SMS App to delete device messages.")
+                return
+            }
+            val list = ArrayList<String>()
+            for (i in 0 until ids.size()) {
+                ids.getString(i)?.takeIf { it.isNotBlank() }?.let { list.add(it) }
+            }
+            val deleted = SmsInboxHelper.deleteSmsByIds(context, list)
+            promise.resolve(deleted)
+        } catch (e: Exception) {
+            promise.reject("DELETE_SMS_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun deleteSmsThreads(threadIds: ReadableArray, promise: Promise) {
+        try {
+            val context = reactApplicationContext
+            if (!SmsInboxHelper.isDefaultSmsApp(context)) {
+                promise.reject("NOT_DEFAULT_SMS", "Set BizSMS as Default SMS App to delete device threads.")
+                return
+            }
+            val list = ArrayList<String>()
+            for (i in 0 until threadIds.size()) {
+                threadIds.getString(i)?.takeIf { it.isNotBlank() }?.let { list.add(it) }
+            }
+            val deleted = SmsInboxHelper.deleteSmsByThreads(context, list)
+            promise.resolve(deleted)
+        } catch (e: Exception) {
+            promise.reject("DELETE_THREAD_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun flushMatchingSmsNow(promise: Promise) {
+        Thread {
+            try {
+                val (deleted, pending) = SmsInboxHelper.sweepExpiredFlushingSms(
+                    reactApplicationContext,
+                    ignoreAge = true
+                )
+                val map = Arguments.createMap().apply {
+                    putInt("deletedCount", deleted)
+                    putInt("pendingCount", pending)
+                }
+                promise.resolve(map)
+            } catch (e: Exception) {
+                promise.reject("FLUSH_ERROR", e.message, e)
+            }
+        }.start()
+    }
+
+    @ReactMethod
+    fun sweepExpiredFlushingSmsNow(promise: Promise) {
+        Thread {
+            try {
+                val (deleted, pending) = SmsInboxHelper.sweepExpiredFlushingSms(
+                    reactApplicationContext,
+                    ignoreAge = false
+                )
+                val map = Arguments.createMap().apply {
+                    putInt("deletedCount", deleted)
+                    putInt("pendingCount", pending)
+                }
+                promise.resolve(map)
+            } catch (e: Exception) {
+                promise.reject("SWEEP_ERROR", e.message, e)
+            }
+        }.start()
+    }
+
+    @ReactMethod
+    fun getPendingFlushQueue(promise: Promise) {
+        try {
+            val arr = SmsInboxHelper.getPendingFlushArray(reactApplicationContext)
+            val result = Arguments.createArray()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                result.pushMap(Arguments.createMap().apply {
+                    putString("smsId", obj.optLong("smsId", -1L).toString())
+                    putString("address", obj.optString("address", ""))
+                    putString("preview", obj.optString("preview", ""))
+                    putDouble("date", obj.optLong("date", 0L).toDouble())
+                    putDouble("expiresAt", obj.optLong("expiresAt", 0L).toDouble())
+                })
+            }
+            promise.resolve(result)
+        } catch (_: Exception) {
+            promise.resolve(Arguments.createArray())
+        }
+    }
+
+    companion object {
+        private const val REQ_DEFAULT_SMS_APP = 7501
     }
 }

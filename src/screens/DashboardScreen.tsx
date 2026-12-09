@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react";
+import React, { useContext, useMemo, useState } from "react";
 import {
   View,
   ScrollView,
@@ -41,9 +41,11 @@ import {
 } from "lucide-react-native";
 import { AppContext, isLocalToday } from "../context/AppContext";
 import { SimCardInfo, getCarrierBalanceInfo } from "../services/smsService";
-import { colors } from "../theme/theme";
+import { useAppTheme, AppColorPalette } from "../theme/theme";
 
 export default function DashboardScreen({ navigation }: { navigation: any }) {
+  const { colors, isDark } = useAppTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {
     profile,
     automations,
@@ -145,7 +147,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
           style={styles.headerAction}
           onPress={() => refreshSimCards()}
         >
-          <RefreshCcw color="#2563EB" size={20} />
+          <RefreshCcw color={colors.primary} size={20} />
         </TouchableOpacity>
       </Appbar.Header>
 
@@ -226,7 +228,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
                 >
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                     {isSelected ? (
-                      <CheckCircle2 color="#2563EB" size={18} />
+                      <CheckCircle2 color={colors.primary} size={18} />
                     ) : (
                       <View style={styles.unselectedCircle} />
                     )}
@@ -242,7 +244,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
 
                   {/* Prominent Operator Name */}
                   <View style={[styles.operatorBox, isSelected && styles.operatorBoxActive]}>
-                    <Text style={[styles.operatorBoxText, isSelected && { color: "#1D4ED8" }]}>
+                    <Text style={[styles.operatorBoxText, isSelected && { color: "#FFFFFF" }]}>
                       📶 {op.toUpperCase()}
                     </Text>
                   </View>
@@ -305,7 +307,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
                         <Chip
                           style={[
                             styles.simSlotChip,
-                            isSelected && { backgroundColor: "#2563EB" },
+                            isSelected && { backgroundColor: colors.primary },
                           ]}
                           textStyle={[
                             styles.simSlotText,
@@ -322,7 +324,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
 
                         {isSelected && (
                           <View style={styles.activeTag}>
-                            <Check color="#16A34A" size={14} />
+                            <Check color={colors.success} size={14} />
                             <Text style={styles.activeTagText}>ACTIVE SENDER</Text>
                           </View>
                         )}
@@ -336,7 +338,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
                         <Text style={styles.phoneNumberText}>
                           {phone ? `📞 ${phone}` : "📞 Tap to set phone / operator"}
                         </Text>
-                        <Edit2 color="#64748B" size={13} style={{ marginLeft: 6 }} />
+                        <Edit2 color={colors.textMuted} size={13} style={{ marginLeft: 6 }} />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -347,7 +349,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
                       style={styles.checkBalanceBtn}
                       onPress={() => dialCarrierCode(carrierInfo.ussdOrDialCode)}
                     >
-                      <PhoneForwarded color="#2563EB" size={14} />
+                      <PhoneForwarded color={colors.primary} size={14} />
                       <Text style={styles.checkBalanceBtnText}>
                         Check {carrierInfo.appName} Balance (Dial {carrierInfo.ussdOrDialCode})
                       </Text>
@@ -368,7 +370,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
                       </Button>
                     ) : (
                       <View style={styles.currentlySelectedRow}>
-                        <CheckCircle2 color="#16A34A" size={16} />
+                        <CheckCircle2 color={colors.success} size={16} />
                         <Text style={styles.currentlySelectedText}>
                           Active sender for automated replies & broadcasts
                         </Text>
@@ -385,7 +387,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
         <Card style={styles.telecomNoticeCard}>
           <Card.Content>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}>
-              <ShieldCheck color="#2563EB" size={18} />
+              <ShieldCheck color={colors.primary} size={18} />
               <Text style={styles.telecomNoticeTitle}>
                 Direct Cellular Dispatch
               </Text>
@@ -405,7 +407,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
                 <View style={styles.sleepIconBox}>
-                  <Zap color="#10B981" size={18} />
+                  <Zap color={colors.success} size={18} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.sleepCardTitle}>Lock Screen & Sleep Auto-Pilot</Text>
@@ -433,8 +435,8 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
           <Card.Content>
             {/* Missed Call Rule */}
             <View style={styles.toggleRow}>
-              <View style={[styles.iconBox, { backgroundColor: "#FEE2E2" }]}>
-                <PhoneMissed color="#DC2626" size={22} />
+              <View style={[styles.iconBox, { backgroundColor: colors.dangerBg }]}>
+                <PhoneMissed color={colors.danger} size={22} />
               </View>
               <View style={{ flex: 1, marginHorizontal: 12 }}>
                 <Text style={styles.toggleTitle}>Missed Call Auto-Responder</Text>
@@ -445,7 +447,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
               <Switch
                 value={automations.missedCallEnabled}
                 onValueChange={toggleMissedCall}
-                color="#2563EB"
+                color={colors.primary}
               />
             </View>
 
@@ -453,8 +455,8 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
 
             {/* Post-Call Card Rule */}
             <View style={styles.toggleRow}>
-              <View style={[styles.iconBox, { backgroundColor: "#DCFCE7" }]}>
-                <PhoneCall color="#16A34A" size={22} />
+              <View style={[styles.iconBox, { backgroundColor: colors.successBg }]}>
+                <PhoneCall color={colors.success} size={22} />
               </View>
               <View style={{ flex: 1, marginHorizontal: 12 }}>
                 <Text style={styles.toggleTitle}>Post-Call Brand & Thank You</Text>
@@ -465,7 +467,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
               <Switch
                 value={automations.callEndedEnabled}
                 onValueChange={toggleCallEnded}
-                color="#2563EB"
+                color={colors.primary}
               />
             </View>
           </Card.Content>
@@ -485,7 +487,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
           >
             <Card style={styles.kpiCard}>
               <Card.Content style={styles.kpiContent}>
-                <CheckCircle2 color="#10B981" size={24} />
+                <CheckCircle2 color={colors.success} size={24} />
                 <Text style={styles.kpiNumber}>{todaySent}</Text>
                 <Text style={styles.kpiLabel}>Messages Delivered</Text>
               </Card.Content>
@@ -498,7 +500,7 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
           >
             <Card style={styles.kpiCard}>
               <Card.Content style={styles.kpiContent}>
-                <AlertTriangle color="#F59E0B" size={24} />
+                <AlertTriangle color={colors.warning} size={24} />
                 <Text style={styles.kpiNumber}>{todayFailed}</Text>
                 <Text style={styles.kpiLabel}>Failed / Skipped</Text>
               </Card.Content>
@@ -510,19 +512,33 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
         <View style={styles.actionRow}>
           <Button
             mode="contained"
-            icon={() => <Sparkles color="white" size={18} />}
+            icon={() => <PhoneCall color="white" size={17} />}
+            onPress={() => navigation.navigate("Dialer")}
+            buttonColor={colors.success}
+            textColor="#FFFFFF"
+            style={styles.actionBtn}
+            contentStyle={{ paddingVertical: 4 }}
+          >
+            Dialer & Calls
+          </Button>
+
+          <Button
+            mode="contained"
+            icon={() => <Sparkles color="white" size={17} />}
             onPress={() => navigation.navigate("Campaigns")}
             buttonColor={colors.primary}
             textColor="#FFFFFF"
             style={styles.actionBtn}
             contentStyle={{ paddingVertical: 4 }}
           >
-            Festival Broadcast
+            Broadcast
           </Button>
+        </View>
 
+        <View style={[styles.actionRow, { marginTop: 10 }]}>
           <Button
             mode="outlined"
-            icon={() => <CreditCard color={colors.primary} size={18} />}
+            icon={() => <CreditCard color={colors.primary} size={17} />}
             onPress={() => navigation.navigate("Profile")}
             textColor={colors.primary}
             style={[styles.actionBtn, { borderColor: colors.primary }]}
@@ -563,9 +579,9 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
               onPress={() => Linking.openURL("https://theserviceverse.com")}
               activeOpacity={0.8}
             >
-              <Globe color="#2563EB" size={14} />
+              <Globe color={colors.primary} size={14} />
               <Text style={styles.websitePillText}>theserviceverse.com</Text>
-              <ExternalLink color="#2563EB" size={12} />
+              <ExternalLink color={colors.primary} size={12} />
             </TouchableOpacity>
 
             <Text style={styles.copyrightNotice}>
@@ -643,585 +659,601 @@ export default function DashboardScreen({ navigation }: { navigation: any }) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F8FAFC",
-  },
-  header: {
-    backgroundColor: "#FFFFFF",
-    elevation: 2,
-    paddingHorizontal: 16,
-  },
-  headerLogoBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#00051B",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: "#3B82F6",
-    overflow: "hidden",
-  },
-  headerLogoImg: {
-    width: "100%",
-    height: "100%",
-  },
-  headerByCompany: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#64748B",
-  },
-  brandSubtitle: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#2563EB",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  brandTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#0F172A",
-  },
-  companyCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    marginTop: 16,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  companyHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  companyLogoBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: "#00051B",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: "#3B82F6",
-    overflow: "hidden",
-  },
-  companyLogoImg: {
-    width: "100%",
-    height: "100%",
-  },
-  companyProductName: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#0F172A",
-  },
-  companyProductTag: {
-    fontSize: 11,
-    color: "#64748B",
-    marginTop: 2,
-  },
-  companyInfoRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  parentCompanyLabel: {
-    fontSize: 12,
-    color: "#64748B",
-    fontWeight: "500",
-  },
-  parentCompanyName: {
-    fontSize: 13,
-    color: "#1E293B",
-    fontWeight: "800",
-  },
-  websitePill: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    backgroundColor: "#EFF6FF",
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-    marginBottom: 12,
-  },
-  websitePillText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#2563EB",
-  },
-  copyrightNotice: {
-    fontSize: 11,
-    color: "#94A3B8",
-    textAlign: "center",
-  },
-  headerAction: {
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: "#EFF6FF",
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  activeSimBanner: {
-    backgroundColor: "#1E293B",
-    borderRadius: 16,
-    elevation: 4,
-    marginBottom: 20,
-    overflow: "hidden",
-  },
-  activeSimTopRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  activeSimBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "#334155",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-  },
-  activeSimBadgeText: {
-    color: "#93C5FD",
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-  },
-  livePulse: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: "#10B981",
-  },
-  activeSimDetails: {
-    marginTop: 2,
-  },
-  activeSlotBadge: {
-    backgroundColor: "#2563EB",
-    color: "#FFFFFF",
-    fontSize: 11,
-    fontWeight: "800",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  operatorPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#059669",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  operatorPillText: {
-    color: "#FFFFFF",
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-  },
-  activeSimName: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: "#FFFFFF",
-    marginTop: 2,
-  },
-  activeSimSub: {
-    fontSize: 12,
-    color: "#94A3B8",
-    marginTop: 4,
-    lineHeight: 16,
-  },
-  bannerStatusPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "rgba(255, 255, 255, 0.08)",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    marginTop: 10,
-  },
-  bannerStatusText: {
-    fontSize: 12,
-    color: "#86EFAC",
-    fontWeight: "600",
-  },
-  quickSimSwitcherContainer: {
-    marginBottom: 20,
-    backgroundColor: "#FFFFFF",
-    padding: 14,
-    borderRadius: 16,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: "#E2E8F0",
-  },
-  quickSwitcherTitle: {
-    fontSize: 11,
-    fontWeight: "800",
-    color: "#475569",
-    letterSpacing: 0.5,
-    marginBottom: 10,
-  },
-  quickSimSwitcher: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  quickSimBtn: {
-    flex: 1,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: "#F8FAFC",
-    borderWidth: 1.5,
-    borderColor: "#E2E8F0",
-    alignItems: "center",
-  },
-  quickSimBtnActive: {
-    backgroundColor: "#EFF6FF",
-    borderColor: "#2563EB",
-    elevation: 2,
-  },
-  quickSimBtnText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#475569",
-  },
-  quickSimBtnTextActive: {
-    color: "#2563EB",
-  },
-  unselectedCircle: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: "#94A3B8",
-  },
-  operatorBox: {
-    backgroundColor: "#F1F5F9",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    marginTop: 6,
-    marginBottom: 2,
-  },
-  operatorBoxActive: {
-    backgroundColor: "#DBEAFE",
-  },
-  operatorBoxText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: "#334155",
-  },
-  quickSimNumber: {
-    fontSize: 11,
-    color: "#2563EB",
-    fontWeight: "600",
-    marginTop: 2,
-  },
-  quickSimNumberPrompt: {
-    fontSize: 11,
-    color: "#94A3B8",
-    fontStyle: "italic",
-    marginTop: 2,
-  },
-  activePill: {
-    backgroundColor: "#2563EB",
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-    marginTop: 6,
-  },
-  activePillText: {
-    color: "#FFFFFF",
-    fontSize: 9,
-    fontWeight: "800",
-  },
-  tapToSwitchText: {
-    fontSize: 10,
-    color: "#94A3B8",
-    marginTop: 6,
-  },
-  sectionHeaderRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 10,
-    marginTop: 6,
-  },
-  sectionHeader: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#475569",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  sectionHint: {
-    fontSize: 11,
-    color: "#2563EB",
-    fontWeight: "600",
-  },
-  simCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    elevation: 2,
-    marginBottom: 14,
-    borderWidth: 1.5,
-    borderColor: "#E2E8F0",
-  },
-  simCardSelected: {
-    borderColor: "#2563EB",
-    backgroundColor: "#F8FAFF",
-  },
-  simHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 8,
-  },
-  simSlotChip: {
-    backgroundColor: "#EFF6FF",
-    height: 26,
-  },
-  simSlotText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#2563EB",
-  },
-  cardOperatorBadge: {
-    backgroundColor: "#E0E7FF",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  cardOperatorText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: "#3730A3",
-  },
-  activeTag: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    backgroundColor: "#DCFCE7",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  activeTagText: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#16A34A",
-  },
-  phoneNumberRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 6,
-  },
-  phoneNumberText: {
-    fontSize: 13,
-    color: "#2563EB",
-    fontWeight: "600",
-  },
-  carrierCheckRow: {
-    marginTop: 8,
-    marginBottom: 6,
-  },
-  checkBalanceBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: "#EFF6FF",
-    borderWidth: 1,
-    borderColor: "#BFDBFE",
-    alignSelf: "flex-start",
-  },
-  checkBalanceBtnText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#1D4ED8",
-  },
-  simFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 8,
-  },
-  switchSimBtn: {
-    borderRadius: 8,
-  },
-  currentlySelectedRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  currentlySelectedText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#16A34A",
-  },
-  telecomNoticeCard: {
-    backgroundColor: "#F0F9FF",
-    borderRadius: 14,
-    borderColor: "#BAE6FD",
-    borderWidth: 1,
-    marginBottom: 12,
-  },
-  telecomNoticeTitle: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: "#0369A1",
-  },
-  telecomNoticeText: {
-    fontSize: 11,
-    color: "#0C4A6E",
-    lineHeight: 16,
-    marginTop: 3,
-  },
-  backgroundActiveCard: {
-    backgroundColor: "#F0FDF4",
-    borderRadius: 14,
-    borderColor: "#BBF7D0",
-    borderWidth: 1,
-    marginBottom: 20,
-  },
-  sleepIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: "#DCFCE7",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  sleepCardTitle: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: "#166534",
-  },
-  sleepCardStatus: {
-    fontSize: 11,
-    color: "#15803D",
-    fontWeight: "700",
-    marginTop: 1,
-  },
-  batteryOptBtn: {
-    backgroundColor: "#DCFCE7",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "#86EFAC",
-  },
-  batteryOptBtnText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#166534",
-  },
-  sleepCardDesc: {
-    fontSize: 11,
-    color: "#14532D",
-    lineHeight: 16,
-    marginTop: 8,
-  },
-  toggleCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    elevation: 2,
-    marginBottom: 16,
-  },
-  toggleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 4,
-  },
-  iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  toggleTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#0F172A",
-  },
-  toggleDesc: {
-    fontSize: 11,
-    color: "#64748B",
-    marginTop: 2,
-  },
-  divider: {
-    marginVertical: 12,
-  },
-  kpiRow: {
-    flexDirection: "row",
-    marginBottom: 20,
-  },
-  kpiCardWrapper: {
-    flex: 1,
-  },
-  kpiCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    elevation: 2,
-  },
-  kpiContent: {
-    alignItems: "center",
-    paddingVertical: 14,
-  },
-  kpiNumber: {
-    fontSize: 26,
-    fontWeight: "800",
-    color: "#0F172A",
-    marginVertical: 4,
-  },
-  kpiLabel: {
-    fontSize: 11,
-    color: "#64748B",
-    fontWeight: "600",
-  },
-  actionRow: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  actionBtn: {
-    flex: 1,
-    borderRadius: 10,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "center",
-    padding: 20,
-  },
-  editModalCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 10,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#0F172A",
-    marginBottom: 4,
-  },
-  modalSubtitle: {
-    fontSize: 12,
-    color: "#64748B",
-    marginBottom: 12,
-    lineHeight: 16,
-  },
-});
+const createStyles = (c: AppColorPalette, isDark: boolean) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: c.bgCanvas,
+    },
+    header: {
+      backgroundColor: c.bgCanvas,
+      elevation: 0,
+      paddingHorizontal: 16,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+    },
+    headerLogoBadge: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: "#00051B",
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1.5,
+      borderColor: "#3B82F6",
+      overflow: "hidden",
+    },
+    headerLogoImg: {
+      width: "100%",
+      height: "100%",
+    },
+    headerByCompany: {
+      fontSize: 10,
+      fontWeight: "700",
+      color: c.textMuted,
+    },
+    brandSubtitle: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: c.primary,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+    brandTitle: {
+      fontSize: 18,
+      fontWeight: "700",
+      color: c.textPrimary,
+    },
+    companyCard: {
+      backgroundColor: c.bgCard,
+      borderRadius: 16,
+      marginTop: 16,
+      elevation: 2,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    companyHeaderRow: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    companyLogoBadge: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: "#00051B",
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1.5,
+      borderColor: "#3B82F6",
+      overflow: "hidden",
+    },
+    companyLogoImg: {
+      width: "100%",
+      height: "100%",
+    },
+    companyProductName: {
+      fontSize: 16,
+      fontWeight: "800",
+      color: c.textPrimary,
+    },
+    companyProductTag: {
+      fontSize: 11,
+      color: c.textMuted,
+      marginTop: 2,
+    },
+    companyInfoRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 10,
+    },
+    parentCompanyLabel: {
+      fontSize: 12,
+      color: c.textMuted,
+      fontWeight: "500",
+    },
+    parentCompanyName: {
+      fontSize: 13,
+      color: c.textPrimary,
+      fontWeight: "800",
+    },
+    websitePill: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+      backgroundColor: c.primaryLight,
+      paddingVertical: 8,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      marginBottom: 12,
+    },
+    websitePillText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: c.primary,
+    },
+    copyrightNotice: {
+      fontSize: 11,
+      color: c.textPlaceholder,
+      textAlign: "center",
+    },
+    headerAction: {
+      padding: 8,
+      borderRadius: 10,
+      backgroundColor: c.bgCardSubtle,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    scrollContent: {
+      padding: 16,
+      paddingBottom: 40,
+    },
+    activeSimBanner: {
+      backgroundColor: isDark ? "#080808" : "#0A0A0A",
+      borderRadius: 16,
+      elevation: 2,
+      marginBottom: 20,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: isDark ? c.border : "#000000",
+    },
+    activeSimTopRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 10,
+    },
+    activeSimBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: "#334155",
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 20,
+    },
+    activeSimBadgeText: {
+      color: "#93C5FD",
+      fontSize: 10,
+      fontWeight: "800",
+      letterSpacing: 0.5,
+    },
+    livePulse: {
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: "#10B981",
+    },
+    activeSimDetails: {
+      marginTop: 2,
+    },
+    activeSlotBadge: {
+      backgroundColor: "#2563EB",
+      color: "#FFFFFF",
+      fontSize: 11,
+      fontWeight: "800",
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 6,
+    },
+    operatorPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      backgroundColor: "#059669",
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 6,
+    },
+    operatorPillText: {
+      color: "#FFFFFF",
+      fontSize: 10,
+      fontWeight: "800",
+      letterSpacing: 0.5,
+    },
+    activeSimName: {
+      fontSize: 17,
+      fontWeight: "800",
+      color: "#FFFFFF",
+      marginTop: 2,
+    },
+    activeSimSub: {
+      fontSize: 12,
+      color: "#94A3B8",
+      marginTop: 4,
+      lineHeight: 16,
+    },
+    bannerStatusPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: "rgba(255, 255, 255, 0.08)",
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 8,
+      marginTop: 10,
+    },
+    bannerStatusText: {
+      fontSize: 12,
+      color: "#86EFAC",
+      fontWeight: "600",
+    },
+    quickSimSwitcherContainer: {
+      marginBottom: 20,
+      backgroundColor: c.bgCard,
+      padding: 14,
+      borderRadius: 16,
+      elevation: 2,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    quickSwitcherTitle: {
+      fontSize: 11,
+      fontWeight: "800",
+      color: c.textSecondary,
+      letterSpacing: 0.5,
+      marginBottom: 10,
+    },
+    quickSimSwitcher: {
+      flexDirection: "row",
+      gap: 10,
+    },
+    quickSimBtn: {
+      flex: 1,
+      padding: 12,
+      borderRadius: 12,
+      backgroundColor: c.bgCardSubtle,
+      borderWidth: 1.5,
+      borderColor: c.border,
+      alignItems: "center",
+    },
+    quickSimBtnActive: {
+      backgroundColor: c.primaryLight,
+      borderColor: c.primary,
+      elevation: 2,
+    },
+    quickSimBtnText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: c.textSecondary,
+    },
+    quickSimBtnTextActive: {
+      color: c.primary,
+    },
+    unselectedCircle: {
+      width: 16,
+      height: 16,
+      borderRadius: 8,
+      borderWidth: 2,
+      borderColor: c.textPlaceholder,
+    },
+    operatorBox: {
+      backgroundColor: c.bgCard,
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 6,
+      marginTop: 6,
+      marginBottom: 2,
+    },
+    operatorBoxActive: {
+      backgroundColor: c.primary,
+      borderColor: c.primary,
+    },
+    operatorBoxText: {
+      fontSize: 12,
+      fontWeight: "800",
+      color: c.textPrimary,
+    },
+    quickSimNumber: {
+      fontSize: 11,
+      color: c.primary,
+      fontWeight: "600",
+      marginTop: 2,
+    },
+    quickSimNumberPrompt: {
+      fontSize: 11,
+      color: c.textPlaceholder,
+      fontStyle: "italic",
+      marginTop: 2,
+    },
+    activePill: {
+      backgroundColor: c.primary,
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: 10,
+      marginTop: 6,
+    },
+    activePillText: {
+      color: "#FFFFFF",
+      fontSize: 9,
+      fontWeight: "800",
+    },
+    tapToSwitchText: {
+      fontSize: 10,
+      color: c.textPlaceholder,
+      marginTop: 6,
+    },
+    sectionHeaderRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 10,
+      marginTop: 6,
+    },
+    sectionHeader: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: c.textSecondary,
+      textTransform: "uppercase",
+      letterSpacing: 0.5,
+    },
+    sectionHint: {
+      fontSize: 11,
+      color: c.primary,
+      fontWeight: "600",
+    },
+    simCard: {
+      backgroundColor: c.bgCard,
+      borderRadius: 14,
+      elevation: 2,
+      marginBottom: 14,
+      borderWidth: 1.5,
+      borderColor: c.border,
+    },
+    simCardSelected: {
+      borderColor: c.primary,
+      backgroundColor: c.primaryLight,
+    },
+    simHeader: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+      marginBottom: 8,
+    },
+    simSlotChip: {
+      backgroundColor: c.primaryLight,
+      height: 26,
+    },
+    simSlotText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: c.primary,
+    },
+    cardOperatorBadge: {
+      backgroundColor: c.textPrimary,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 6,
+    },
+    cardOperatorText: {
+      fontSize: 12,
+      fontWeight: "800",
+      color: c.textInverse,
+    },
+    activeTag: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 3,
+      backgroundColor: c.successBg,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 6,
+    },
+    activeTagText: {
+      fontSize: 10,
+      fontWeight: "800",
+      color: c.successText,
+    },
+    phoneNumberRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginTop: 6,
+    },
+    phoneNumberText: {
+      fontSize: 13,
+      color: c.primary,
+      fontWeight: "600",
+    },
+    carrierCheckRow: {
+      marginTop: 8,
+      marginBottom: 6,
+    },
+    checkBalanceBtn: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: 8,
+      backgroundColor: c.primaryLight,
+      borderWidth: 1,
+      borderColor: c.primaryBorder,
+      alignSelf: "flex-start",
+    },
+    checkBalanceBtnText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: isDark ? c.primaryAccent : "#1D4ED8",
+    },
+    simFooter: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginTop: 8,
+    },
+    switchSimBtn: {
+      borderRadius: 8,
+    },
+    currentlySelectedRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    currentlySelectedText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: c.successText,
+    },
+    telecomNoticeCard: {
+      backgroundColor: c.infoBg,
+      borderRadius: 14,
+      borderColor: c.infoBorder,
+      borderWidth: 1,
+      marginBottom: 12,
+    },
+    telecomNoticeTitle: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: c.infoText,
+    },
+    telecomNoticeText: {
+      fontSize: 11,
+      color: c.infoText,
+      lineHeight: 16,
+      marginTop: 3,
+    },
+    backgroundActiveCard: {
+      backgroundColor: c.successBg,
+      borderRadius: 14,
+      borderColor: c.successBorder,
+      borderWidth: 1,
+      marginBottom: 20,
+    },
+    sleepIconBox: {
+      width: 32,
+      height: 32,
+      borderRadius: 8,
+      backgroundColor: isDark ? "rgba(16, 185, 129, 0.16)" : "#DCFCE7",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    sleepCardTitle: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: c.successText,
+    },
+    sleepCardStatus: {
+      fontSize: 11,
+      color: c.success,
+      fontWeight: "700",
+      marginTop: 1,
+    },
+    batteryOptBtn: {
+      backgroundColor: isDark ? "rgba(16, 185, 129, 0.16)" : "#DCFCE7",
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: c.successBorder,
+    },
+    batteryOptBtnText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: c.successText,
+    },
+    sleepCardDesc: {
+      fontSize: 11,
+      color: c.successText,
+      lineHeight: 16,
+      marginTop: 8,
+    },
+    toggleCard: {
+      backgroundColor: c.bgCard,
+      borderRadius: 16,
+      elevation: 1,
+      marginBottom: 16,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    toggleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingVertical: 4,
+    },
+    iconBox: {
+      width: 40,
+      height: 40,
+      borderRadius: 10,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    toggleTitle: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: c.textPrimary,
+    },
+    toggleDesc: {
+      fontSize: 11,
+      color: c.textMuted,
+      marginTop: 2,
+    },
+    divider: {
+      marginVertical: 12,
+    },
+    kpiRow: {
+      flexDirection: "row",
+      marginBottom: 20,
+    },
+    kpiCardWrapper: {
+      flex: 1,
+    },
+    kpiCard: {
+      backgroundColor: c.bgCard,
+      borderRadius: 14,
+      elevation: 1,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    kpiContent: {
+      alignItems: "center",
+      paddingVertical: 14,
+    },
+    kpiNumber: {
+      fontSize: 26,
+      fontWeight: "800",
+      color: c.textPrimary,
+      marginVertical: 4,
+    },
+    kpiLabel: {
+      fontSize: 11,
+      color: c.textMuted,
+      fontWeight: "600",
+    },
+    actionRow: {
+      flexDirection: "row",
+      gap: 12,
+    },
+    actionBtn: {
+      flex: 1,
+      borderRadius: 10,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.6)",
+      justifyContent: "center",
+      padding: 20,
+    },
+    editModalCard: {
+      backgroundColor: c.bgCard,
+      borderRadius: 16,
+      padding: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    modalTitle: {
+      fontSize: 18,
+      fontWeight: "700",
+      color: c.textPrimary,
+      marginBottom: 4,
+    },
+    modalSubtitle: {
+      fontSize: 12,
+      color: c.textMuted,
+      marginBottom: 12,
+      lineHeight: 16,
+    },
+  });

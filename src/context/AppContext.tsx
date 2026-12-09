@@ -1,7 +1,7 @@
-import React, { createContext, useState, ReactNode, useEffect } from "react";
+import React, { createContext, useState, ReactNode, useEffect, useMemo } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Contacts from "react-native-contacts";
-import { NativeModules, PermissionsAndroid, Platform } from "react-native";
+import { NativeEventEmitter, NativeModules, PermissionsAndroid, Platform, AppState } from "react-native";
 import {
   getActiveSimCards,
   sendTheSms,
@@ -9,7 +9,37 @@ import {
   DEFAULT_FALLBACK_SIMS,
   getSystemSentSmsCountToday,
   isValidPhoneNumber,
+  InboxSmsItem,
+  SmsRule,
+  PendingFlushItem,
+  isDefaultSmsApp,
+  requestDefaultSmsApp,
+  fetchDeviceSmsInbox,
+  markSmsThreadRead,
+  deleteDeviceSmsMessages,
+  deleteDeviceSmsThreads,
+  flushMatchingSmsImmediately,
+  sweepExpiredFlushingSms,
+  getPendingFlushQueue,
 } from "../services/smsService";
+import {
+  AutoCallerStatus,
+  CallAiMetadata,
+  CallLogEntry,
+  deleteDeviceCallLogEntry,
+  fetchAutoCallerStatus,
+  fetchDeviceCallHistory,
+  isCallScreeningActive,
+  isDefaultPhoneApp,
+  loadCallAiMetadataMap,
+  placeDirectCall,
+  requestCallScreeningAccess,
+  requestDefaultPhoneApp,
+  saveCallAiMetadata,
+  startAutoCallerSequence,
+  stopAutoCallerSequence,
+  triggerKeyHaptic,
+} from "../services/callService";
 import {
   ClientUser,
   getClientSession,
@@ -17,7 +47,7 @@ import {
   verifyClientActiveStatus,
 } from "../services/hrmsAuthService";
 
-const { CallModule } = NativeModules;
+const { CallModule, SmsModule } = NativeModules;
 
 export type BusinessProfile = {
   businessName: string;
@@ -40,6 +70,22 @@ export type AutomationSettings = {
   workingHoursStart: string;
   workingHoursEnd: string;
   selectedSimId: number; // 0 for SIM 1, 1 for SIM 2, or subId
+  // WhatsApp Auto-Messaging (Missed Call & Call Ended)
+  whatsappMissedCallEnabled?: boolean;
+  whatsappMissedCallTemplate?: string;
+  whatsappCallEndedEnabled?: boolean;
+  whatsappCallEndedTemplate?: string;
+  whatsappAutoOpen?: boolean;
+  whatsappCountryCode?: string;
+  whatsappAppPreference?: "auto" | "whatsapp" | "whatsapp_business";
+  whatsappCloudApiEnabled?: boolean;
+  whatsappPhoneNumberId?: string;
+  whatsappAccessToken?: string;
+};
+
+export type SpeedDialEntry = {
+  number: string;
+  name?: string;
 };
 
 export type SimQuotaState = {
@@ -70,7 +116,16 @@ export type Log = {
   contactName?: string;
   message: string;
   status: "sent" | "failed";
-  trigger?: "missed_call" | "call_ended" | "campaign" | "manual";
+  trigger?:
+    | "missed_call"
+    | "call_ended"
+    | "campaign"
+    | "manual"
+    | "reject_sms"
+    | "whatsapp_missed"
+    | "whatsapp_ended"
+    | "spam_blocked"
+    | "sms_flushed";
   simName?: string;
   simSlotIndex?: number;
   subscriptionId?: number;
@@ -82,7 +137,8 @@ export type Contact = {
   id: string;
   name: string;
   number: string;
-  blocked: boolean;
+  blocked: boolean; // VIP / Excluded from automated SMS
+  callBlocked?: boolean; // Spam / Automatically rejected incoming calls
   favorite?: boolean;
 };
 
@@ -188,6 +244,8 @@ type AppContextType = {
   contacts: Contact[];
   blockContact: (idOrNumber: string, fallbackName?: string) => Promise<void>;
   unblockContact: (idOrNumber: string) => Promise<void>;
+  blockSpamContact: (idOrNumber: string, fallbackName?: string) => Promise<void>;
+  unblockSpamContact: (idOrNumber: string) => Promise<void>;
   refreshContacts: () => Promise<void>;
   addManualContact: (name: string, number: string) => Promise<void>;
   toggleFavoriteContact: (idOrNumber: string) => Promise<void>;
@@ -200,6 +258,55 @@ type AppContextType = {
   clearLogs: () => Promise<void>;
   deleteContactLogs: (phoneNumber: string) => Promise<void>;
   deleteSingleLog: (id: number) => Promise<void>;
+
+  // Dialer, Call History, Call Screening, Speed Dial & Auto Caller
+  callLogs: CallLogEntry[];
+  callLogsLoading: boolean;
+  callLogsPermissionGranted: boolean;
+  isDefaultDialer: boolean;
+  refreshDefaultDialerStatus: () => Promise<boolean>;
+  promptDefaultDialer: () => Promise<boolean>;
+  isCallScreeningEnabled: boolean;
+  refreshCallScreeningStatus: () => Promise<boolean>;
+  promptCallScreening: () => Promise<boolean>;
+  speedDial: Record<string, SpeedDialEntry>;
+  setSpeedDialSlot: (digit: string, entry: SpeedDialEntry | null) => Promise<void>;
+  autoCallerStatus: AutoCallerStatus | null;
+  startAutoCaller: (params: {
+    phoneNumber: string;
+    contactName?: string;
+    totalCalls: number;
+    intervalSec: number;
+    simIdOrSlot?: number;
+    stopOnAnswer?: boolean;
+  }) => Promise<AutoCallerStatus | null>;
+  stopAutoCaller: () => Promise<void>;
+  refreshCallLogs: (silentIfDenied?: boolean) => Promise<void>;
+  placeCall: (phoneNumber: string, simIdOrSlot?: number) => Promise<void>;
+  deleteCallHistoryItem: (callId: string) => Promise<boolean>;
+  saveCallAiInfo: (meta: CallAiMetadata) => Promise<void>;
+
+  // SMS Inbox, Important Senders & Auto-Flushing (5-min delete)
+  isDefaultSmsAppState: boolean;
+  refreshDefaultSmsAppStatus: () => Promise<boolean>;
+  promptDefaultSmsApp: () => Promise<boolean>;
+  smsInbox: InboxSmsItem[];
+  smsInboxLoading: boolean;
+  smsPermissionGranted: boolean;
+  pendingFlushList: PendingFlushItem[];
+  importantSmsRules: SmsRule[];
+  flushingSmsRules: SmsRule[];
+  smsFlushDelayMinutes: number;
+  setSmsFlushDelayMinutes: (minutes: number) => Promise<void>;
+  addImportantSmsRule: (rule: Omit<SmsRule, "id" | "createdAt">) => Promise<void>;
+  removeImportantSmsRule: (id: string) => Promise<void>;
+  addFlushingSmsRule: (rule: Omit<SmsRule, "id" | "createdAt">) => Promise<void>;
+  removeFlushingSmsRule: (id: string) => Promise<void>;
+  refreshSmsInbox: (silentIfDenied?: boolean) => Promise<void>;
+  markSmsThreadReadById: (threadId: string) => Promise<void>;
+  deleteSmsMessagesByIds: (ids: string[]) => Promise<{ deleted: number; isDefaultSmsApp: boolean }>;
+  deleteSmsThreadsByIds: (threadIds: string[]) => Promise<{ deleted: number; isDefaultSmsApp: boolean }>;
+  flushMatchingSmsNow: () => Promise<{ deleted: number; skippedImportant: number; isDefaultSmsApp: boolean }>;
 
   // Legacy compatibility
   templates: Templates;
@@ -229,6 +336,10 @@ const STORAGE_KEYS = {
   campaigns: "APP_CAMPAIGNS",
   simLabels: "APP_SIM_LABELS",
   simOperators: "APP_SIM_OPERATORS",
+  speedDial: "APP_SPEED_DIAL",
+  importantSmsRules: "APP_IMPORTANT_SMS_RULES",
+  flushingSmsRules: "APP_FLUSHING_SMS_RULES",
+  smsFlushDelayMinutes: "APP_SMS_FLUSH_DELAY_MINUTES",
 };
 
 const defaultProfile: BusinessProfile = {
@@ -254,6 +365,18 @@ const defaultAutomations: AutomationSettings = {
   workingHoursStart: "09:00",
   workingHoursEnd: "20:00",
   selectedSimId: 0, // Default to SIM 1 (Slot 0)
+  whatsappMissedCallEnabled: false,
+  whatsappMissedCallTemplate:
+    "Hi {name}, sorry we missed your call at {business_name}! Let us know how we can help you today. Catalogue: {catalog_link}",
+  whatsappCallEndedEnabled: false,
+  whatsappCallEndedTemplate:
+    "Thank you for speaking with {business_name}! Save our location: {maps_link} | Catalogue: {catalog_link}",
+  whatsappAutoOpen: false,
+  whatsappCountryCode: "91",
+  whatsappAppPreference: "auto",
+  whatsappCloudApiEnabled: false,
+  whatsappPhoneNumberId: "",
+  whatsappAccessToken: "",
 };
 
 export const AppProvider = ({ children }: { children: ReactNode }) => {
@@ -277,6 +400,22 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   });
   const [clientUser, _setClientUser] = useState<ClientUser | null>(null);
   const [authenticated, _setAuthenticated] = useState<boolean>(false);
+  const [rawCallLogs, _setRawCallLogs] = useState<CallLogEntry[]>([]);
+  const [callLogsLoading, _setCallLogsLoading] = useState<boolean>(false);
+  const [callLogsPermissionGranted, _setCallLogsPermissionGranted] = useState<boolean>(true);
+  const [isDefaultDialer, _setIsDefaultDialer] = useState<boolean>(false);
+  const [isCallScreeningEnabled, _setIsCallScreeningEnabled] = useState<boolean>(false);
+  const [speedDial, _setSpeedDial] = useState<Record<string, SpeedDialEntry>>({});
+  const [autoCallerStatus, _setAutoCallerStatus] = useState<AutoCallerStatus | null>(null);
+  const [callAiMetadata, _setCallAiMetadata] = useState<Record<string, CallAiMetadata>>({});
+  const [isDefaultSmsAppState, _setIsDefaultSmsAppState] = useState<boolean>(false);
+  const [smsInbox, _setSmsInbox] = useState<InboxSmsItem[]>([]);
+  const [smsInboxLoading, _setSmsInboxLoading] = useState<boolean>(false);
+  const [smsPermissionGranted, _setSmsPermissionGranted] = useState<boolean>(true);
+  const [pendingFlushList, _setPendingFlushList] = useState<PendingFlushItem[]>([]);
+  const [importantSmsRules, _setImportantSmsRules] = useState<SmsRule[]>([]);
+  const [flushingSmsRules, _setFlushingSmsRules] = useState<SmsRule[]>([]);
+  const [smsFlushDelayMinutes, _setSmsFlushDelayMinutes] = useState<number>(5);
 
   // Load all initial data
   useEffect(() => {
@@ -292,6 +431,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           storedTemplates,
           storedSimLabels,
           storedSimOperators,
+          storedSpeedDial,
+          storedImpSmsRules,
+          storedFlushSmsRules,
+          storedFlushDelay,
         ] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.profile),
           AsyncStorage.getItem(STORAGE_KEYS.automations),
@@ -302,16 +445,27 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           AsyncStorage.getItem(STORAGE_KEYS.templates),
           AsyncStorage.getItem(STORAGE_KEYS.simLabels),
           AsyncStorage.getItem(STORAGE_KEYS.simOperators),
+          AsyncStorage.getItem(STORAGE_KEYS.speedDial),
+          AsyncStorage.getItem(STORAGE_KEYS.importantSmsRules),
+          AsyncStorage.getItem(STORAGE_KEYS.flushingSmsRules),
+          AsyncStorage.getItem(STORAGE_KEYS.smsFlushDelayMinutes),
         ]);
 
-        if (storedProfile) _setProfile(JSON.parse(storedProfile));
-        if (storedAuto) _setAutomations(JSON.parse(storedAuto));
+        if (storedProfile) _setProfile({ ...defaultProfile, ...JSON.parse(storedProfile) });
+        if (storedAuto) _setAutomations({ ...defaultAutomations, ...JSON.parse(storedAuto) });
         if (storedCampaigns) _setCampaigns(JSON.parse(storedCampaigns));
         if (storedLogs) _setLogs(JSON.parse(storedLogs));
         if (storedContacts) _setContacts(JSON.parse(storedContacts));
         if (storedTemplates) _setTemplates(JSON.parse(storedTemplates));
         if (storedSimLabels) _setSimLabels(JSON.parse(storedSimLabels));
         if (storedSimOperators) _setSimOperators(JSON.parse(storedSimOperators));
+        if (storedSpeedDial) _setSpeedDial(JSON.parse(storedSpeedDial));
+        const loadedImpRules: SmsRule[] = storedImpSmsRules ? JSON.parse(storedImpSmsRules) : [];
+        const loadedFlushRules: SmsRule[] = storedFlushSmsRules ? JSON.parse(storedFlushSmsRules) : [];
+        const loadedFlushDelay = storedFlushDelay ? Math.max(1, Number(storedFlushDelay) || 5) : 5;
+        _setImportantSmsRules(loadedImpRules);
+        _setFlushingSmsRules(loadedFlushRules);
+        _setSmsFlushDelayMinutes(loadedFlushDelay);
 
         // Quota check with midnight reset using device's local timezone
         const today = getLocalTodayString();
@@ -350,11 +504,30 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         }
 
         // Immediately sync rules & profile to Android native SharedPreferences
-        // so CallReceiver can respond to calls even when app is killed or phone is locked!
-        const loadedAuto = storedAuto ? JSON.parse(storedAuto) : automations;
-        const loadedProfile = storedProfile ? JSON.parse(storedProfile) : profile;
+        // so CallReceiver & BizCallScreeningService can operate even when app is closed!
+        const loadedAuto = storedAuto ? { ...defaultAutomations, ...JSON.parse(storedAuto) } : automations;
+        const loadedProfile = storedProfile ? { ...defaultProfile, ...JSON.parse(storedProfile) } : profile;
         const loadedContacts = storedContacts ? JSON.parse(storedContacts) : [];
-        syncToNative(loadedAuto, loadedProfile, loadedContacts);
+        syncToNative(loadedAuto, loadedProfile, loadedContacts, {
+          importantSmsRules: loadedImpRules,
+          flushingSmsRules: loadedFlushRules,
+          smsFlushDelayMinutes: loadedFlushDelay,
+        });
+
+        // Pull any background SMS/Spam dispatches logged by native receivers
+        await syncNativeLogs();
+
+        // Load AI / recording metadata, dialer & call screening roles, auto-caller status, and call history
+        const aiMap = await loadCallAiMetadataMap();
+        _setCallAiMetadata(aiMap);
+        await refreshDefaultDialerStatus();
+        await refreshCallScreeningStatus();
+        const ac = await fetchAutoCallerStatus();
+        if (ac) _setAutoCallerStatus(ac);
+        await refreshCallLogs(true);
+        await refreshDefaultSmsAppStatus();
+        await sweepExpiredFlushingSms();
+        await refreshSmsInbox(true);
       } catch (err) {
         console.error("BizSMS initialization error:", err);
       }
@@ -362,6 +535,93 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
     initData();
   }, []);
+
+  // Subscribe to native AutoCaller updates
+  useEffect(() => {
+    if (Platform.OS !== "android" || !CallModule) return;
+    const emitter = new NativeEventEmitter(CallModule);
+    const sub = emitter.addListener("AutoCallerUpdate", (status: AutoCallerStatus) => {
+      _setAutoCallerStatus(status);
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Subscribe to incoming SMS / Flush updates from SmsDeliverReceiver & FlushSmsReceiver
+  useEffect(() => {
+    if (Platform.OS !== "android" || !SmsModule) return;
+    const emitter = new NativeEventEmitter(SmsModule);
+    const sub = emitter.addListener("SmsInboxUpdated", () => {
+      refreshSmsInbox(true);
+      syncNativeLogs();
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Listen to AppState: when app returns from background or in-call screen, sync native logs, call log & SMS inbox
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", async (nextState) => {
+      if (nextState === "active") {
+        syncNativeLogs();
+        refreshDefaultDialerStatus();
+        refreshCallScreeningStatus();
+        const ac = await fetchAutoCallerStatus();
+        if (ac) _setAutoCallerStatus(ac);
+        refreshCallLogs(true);
+        refreshDefaultSmsAppStatus();
+        await sweepExpiredFlushingSms();
+        refreshSmsInbox(true);
+      }
+    });
+    return () => sub.remove();
+  }, [contacts, logs]);
+
+  const syncNativeLogs = async () => {
+    try {
+      if (CallModule && CallModule.getPendingNativeLogs) {
+        const pendingJson = await CallModule.getPendingNativeLogs();
+        if (pendingJson && pendingJson !== "[]") {
+          const nativeLogs: Log[] = JSON.parse(pendingJson);
+          if (Array.isArray(nativeLogs) && nativeLogs.length > 0) {
+            const stored = await AsyncStorage.getItem(STORAGE_KEYS.logs);
+            const currentLogs: Log[] = stored ? JSON.parse(stored) : [];
+
+            const newLogsToInsert: Log[] = [];
+            for (const nLog of nativeLogs) {
+              const duplicate = currentLogs.some(
+                (el) =>
+                  el.number === nLog.number &&
+                  el.trigger === nLog.trigger &&
+                  Math.abs(el.id - nLog.id) < 5000
+              );
+              if (!duplicate) {
+                let contactName = nLog.contactName;
+                if (!contactName) {
+                  const cleanNum = nLog.number.replace(/[^0-9]/g, "").slice(-10);
+                  if (cleanNum) {
+                    const match = contacts.find(
+                      (c) => c.number.replace(/[^0-9]/g, "").slice(-10) === cleanNum
+                    );
+                    if (match?.name) contactName = match.name;
+                  }
+                }
+                newLogsToInsert.push({ ...nLog, contactName });
+              }
+            }
+
+            if (newLogsToInsert.length > 0) {
+              const merged = [...newLogsToInsert, ...currentLogs];
+              _setLogs(merged);
+              await AsyncStorage.setItem(STORAGE_KEYS.logs, JSON.stringify(merged));
+            }
+
+            await CallModule.clearPendingNativeLogs();
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("Failed to sync native logs", e);
+    }
+  };
 
   const logoutClient = async () => {
     await clearClientSession();
@@ -460,7 +720,12 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const syncToNative = (
     currentAuto: AutomationSettings,
     currentProfile: BusinessProfile,
-    currentContacts: Contact[]
+    currentContacts: Contact[],
+    overrideSms?: {
+      importantSmsRules?: SmsRule[];
+      flushingSmsRules?: SmsRule[];
+      smsFlushDelayMinutes?: number;
+    }
   ) => {
     try {
       if (CallModule && CallModule.syncNativeSettings) {
@@ -468,6 +733,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           automations: currentAuto,
           profile: currentProfile,
           blockedNumbers: currentContacts.filter((c) => c.blocked).map((c) => c.number),
+          spamNumbers: currentContacts.filter((c) => c.callBlocked).map((c) => c.number),
+          importantSmsRules: overrideSms?.importantSmsRules ?? importantSmsRules,
+          flushingSmsRules: overrideSms?.flushingSmsRules ?? flushingSmsRules,
+          smsFlushDelayMinutes: overrideSms?.smsFlushDelayMinutes ?? smsFlushDelayMinutes,
         });
         CallModule.syncNativeSettings(payload).catch((e: any) =>
           console.log("Native sync notice:", e)
@@ -653,7 +922,14 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             const merged = [
               ...formatted.map((c) => {
                 const match = storedMapById.get(c.id) || storedMapByNum.get(c.number);
-                return match ? { ...c, blocked: match.blocked, favorite: match.favorite } : c;
+                return match
+                  ? {
+                      ...c,
+                      blocked: match.blocked,
+                      callBlocked: match.callBlocked,
+                      favorite: match.favorite,
+                    }
+                  : c;
               }),
               ...manualExtras,
             ];
@@ -1120,6 +1396,53 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     syncToNative(automations, profile, updated);
   };
 
+  const blockSpamContact = async (idOrNumber: string, fallbackName?: string) => {
+    const cleanNum = idOrNumber.replace(/[^0-9+]/g, "").trim();
+    const last10 = cleanNum.slice(-10);
+
+    let found = false;
+    const updated = contacts.map((c) => {
+      const cClean = c.number.replace(/[^0-9]/g, "").slice(-10);
+      if (c.id === idOrNumber || (last10 && cClean === last10)) {
+        found = true;
+        return { ...c, callBlocked: true };
+      }
+      return c;
+    });
+
+    let finalContacts = updated;
+    if (!found) {
+      const newContact: Contact = {
+        id: "spam_" + Date.now(),
+        name: fallbackName || idOrNumber,
+        number: idOrNumber,
+        blocked: false,
+        callBlocked: true,
+      };
+      finalContacts = [newContact, ...updated];
+    }
+
+    _setContacts(finalContacts);
+    await AsyncStorage.setItem(STORAGE_KEYS.contacts, JSON.stringify(finalContacts));
+    syncToNative(automations, profile, finalContacts);
+  };
+
+  const unblockSpamContact = async (idOrNumber: string) => {
+    const cleanNum = idOrNumber.replace(/[^0-9+]/g, "").trim();
+    const last10 = cleanNum.slice(-10);
+
+    const updated = contacts.map((c) => {
+      const cClean = c.number.replace(/[^0-9]/g, "").slice(-10);
+      if (c.id === idOrNumber || (last10 && cClean === last10)) {
+        return { ...c, callBlocked: false };
+      }
+      return c;
+    });
+    _setContacts(updated);
+    await AsyncStorage.setItem(STORAGE_KEYS.contacts, JSON.stringify(updated));
+    syncToNative(automations, profile, updated);
+  };
+
   const toggleFavoriteContact = async (idOrNumber: string) => {
     const cleanNum = idOrNumber.replace(/[^0-9+]/g, "").trim();
     const updated = contacts.map((c) => {
@@ -1187,6 +1510,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const refreshLogs = async () => {
+    await syncNativeLogs();
     const stored = await AsyncStorage.getItem(STORAGE_KEYS.logs);
     if (stored) _setLogs(JSON.parse(stored));
   };
@@ -1198,6 +1522,320 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       return parsed.filter((l) => l.status === "sent").length;
     }
     return 0;
+  };
+
+  const refreshDefaultDialerStatus = async (): Promise<boolean> => {
+    const status = await isDefaultPhoneApp();
+    _setIsDefaultDialer(status);
+    return status;
+  };
+
+  const promptDefaultDialer = async (): Promise<boolean> => {
+    const granted = await requestDefaultPhoneApp();
+    const actual = await isDefaultPhoneApp();
+    _setIsDefaultDialer(actual || granted);
+    return actual || granted;
+  };
+
+  const refreshCallScreeningStatus = async (): Promise<boolean> => {
+    const status = await isCallScreeningActive();
+    _setIsCallScreeningEnabled(status);
+    return status;
+  };
+
+  const promptCallScreening = async (): Promise<boolean> => {
+    const granted = await requestCallScreeningAccess();
+    const actual = await isCallScreeningActive();
+    _setIsCallScreeningEnabled(actual || granted);
+    return actual || granted;
+  };
+
+  const setSpeedDialSlot = async (digit: string, entry: SpeedDialEntry | null) => {
+    const next = { ...speedDial };
+    if (entry && entry.number.trim()) {
+      next[digit] = {
+        number: entry.number.trim(),
+        name: entry.name?.trim(),
+      };
+    } else {
+      delete next[digit];
+    }
+    _setSpeedDial(next);
+    await AsyncStorage.setItem(STORAGE_KEYS.speedDial, JSON.stringify(next));
+  };
+
+  const startAutoCaller = async (params: {
+    phoneNumber: string;
+    contactName?: string;
+    totalCalls: number;
+    intervalSec: number;
+    simIdOrSlot?: number;
+    stopOnAnswer?: boolean;
+  }): Promise<AutoCallerStatus | null> => {
+    const status = await startAutoCallerSequence({
+      ...params,
+      simIdOrSlot: params.simIdOrSlot !== undefined ? params.simIdOrSlot : automations.selectedSimId,
+    });
+    if (status) _setAutoCallerStatus(status);
+    return status;
+  };
+
+  const stopAutoCaller = async () => {
+    const status = await stopAutoCallerSequence();
+    if (status) _setAutoCallerStatus(status);
+  };
+
+  const refreshCallLogs = async (silentIfDenied: boolean = false) => {
+    try {
+      if (Platform.OS === "android" && silentIfDenied) {
+        const hasPerm = await PermissionsAndroid.check(
+          PermissionsAndroid.PERMISSIONS.READ_CALL_LOG
+        );
+        if (!hasPerm) {
+          _setCallLogsPermissionGranted(false);
+          return;
+        }
+      }
+      _setCallLogsLoading(true);
+      const { granted, items } = await fetchDeviceCallHistory(250, 0);
+      _setCallLogsPermissionGranted(granted);
+      if (granted) {
+        _setRawCallLogs(items);
+      }
+    } catch (e) {
+      console.warn("Failed to refresh call logs:", e);
+    } finally {
+      _setCallLogsLoading(false);
+    }
+  };
+
+  const placeCall = async (phoneNumber: string, simIdOrSlot?: number) => {
+    triggerKeyHaptic(20);
+    const targetSim = simIdOrSlot !== undefined ? simIdOrSlot : automations.selectedSimId;
+    await placeDirectCall(phoneNumber, targetSim);
+  };
+
+  const deleteCallHistoryItem = async (callId: string): Promise<boolean> => {
+    const ok = await deleteDeviceCallLogEntry(callId);
+    if (ok) {
+      _setRawCallLogs((prev) => prev.filter((item) => item.id !== callId));
+    }
+    return ok;
+  };
+
+  const saveCallAiInfo = async (meta: CallAiMetadata) => {
+    const updatedMap = await saveCallAiMetadata(meta);
+    _setCallAiMetadata(updatedMap);
+  };
+
+  const callLogs = useMemo<CallLogEntry[]>(() => {
+    const numToContact = new Map<string, Contact>();
+    for (const c of contacts) {
+      const clean = c.number.replace(/[^0-9]/g, "").slice(-10);
+      if (clean && !numToContact.has(clean)) {
+        numToContact.set(clean, c);
+      }
+    }
+
+    return rawCallLogs.map((entry) => {
+      const clean = (entry.number || "").replace(/[^0-9]/g, "").slice(-10);
+      const match = clean ? numToContact.get(clean) : undefined;
+      return {
+        ...entry,
+        contactName: match?.name || entry.cachedName || undefined,
+        ai: callAiMetadata[entry.id],
+      };
+    });
+  }, [rawCallLogs, contacts, callAiMetadata]);
+
+  // ================= SMS INBOX, IMPORTANT SENDERS & AUTO-FLUSHING =================
+
+  const refreshDefaultSmsAppStatus = async (): Promise<boolean> => {
+    const active = await isDefaultSmsApp();
+    _setIsDefaultSmsAppState(active);
+    return active;
+  };
+
+  const promptDefaultSmsApp = async (): Promise<boolean> => {
+    const granted = await requestDefaultSmsApp();
+    _setIsDefaultSmsAppState(granted);
+    if (granted) {
+      await sweepExpiredFlushingSms();
+      await refreshSmsInbox(true);
+    }
+    return granted;
+  };
+
+  const refreshSmsInbox = async (silentIfDenied = false): Promise<void> => {
+    if (Platform.OS !== "android") return;
+    _setSmsInboxLoading(true);
+    try {
+      let granted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS);
+      if (!granted && !silentIfDenied) {
+        const res = await PermissionsAndroid.requestMultiple([
+          PermissionsAndroid.PERMISSIONS.READ_SMS,
+          PermissionsAndroid.PERMISSIONS.RECEIVE_SMS,
+        ]);
+        granted = res[PermissionsAndroid.PERMISSIONS.READ_SMS] === PermissionsAndroid.RESULTS.GRANTED;
+      }
+      _setSmsPermissionGranted(granted);
+      if (!granted) {
+        _setSmsInbox([]);
+        return;
+      }
+      const [inboxRes, queue, defSms] = await Promise.all([
+        fetchDeviceSmsInbox(450, 0),
+        getPendingFlushQueue(),
+        isDefaultSmsApp(),
+      ]);
+      _setSmsPermissionGranted(inboxRes.granted);
+      _setSmsInbox(inboxRes.items);
+      _setPendingFlushList(queue);
+      _setIsDefaultSmsAppState(defSms);
+    } catch (e) {
+      console.warn("refreshSmsInbox notice:", e);
+    } finally {
+      _setSmsInboxLoading(false);
+    }
+  };
+
+  const setSmsFlushDelayMinutes = async (minutes: number): Promise<void> => {
+    const clamped = Math.max(1, Math.min(60, Math.round(minutes)));
+    _setSmsFlushDelayMinutes(clamped);
+    await AsyncStorage.setItem(STORAGE_KEYS.smsFlushDelayMinutes, String(clamped));
+    syncToNative(automations, profile, contacts, { smsFlushDelayMinutes: clamped });
+  };
+
+  const addImportantSmsRule = async (rule: Omit<SmsRule, "id" | "createdAt">): Promise<void> => {
+    const cleanPattern = rule.pattern.trim().toUpperCase();
+    if (!cleanPattern) return;
+    const exists = importantSmsRules.some(
+      (r) => r.pattern.toUpperCase() === cleanPattern && r.matchType === rule.matchType
+    );
+    if (exists) return;
+
+    const newRule: SmsRule = {
+      ...rule,
+      pattern: cleanPattern,
+      id: `imp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: Date.now(),
+    };
+    const nextImp = [newRule, ...importantSmsRules];
+    const nextFlush = flushingSmsRules.filter(
+      (r) => !(r.pattern.toUpperCase() === cleanPattern && r.matchType === rule.matchType)
+    );
+    _setImportantSmsRules(nextImp);
+    _setFlushingSmsRules(nextFlush);
+    await AsyncStorage.setItem(STORAGE_KEYS.importantSmsRules, JSON.stringify(nextImp));
+    await AsyncStorage.setItem(STORAGE_KEYS.flushingSmsRules, JSON.stringify(nextFlush));
+    syncToNative(automations, profile, contacts, {
+      importantSmsRules: nextImp,
+      flushingSmsRules: nextFlush,
+    });
+  };
+
+  const removeImportantSmsRule = async (id: string): Promise<void> => {
+    const nextImp = importantSmsRules.filter((r) => r.id !== id);
+    _setImportantSmsRules(nextImp);
+    await AsyncStorage.setItem(STORAGE_KEYS.importantSmsRules, JSON.stringify(nextImp));
+    syncToNative(automations, profile, contacts, { importantSmsRules: nextImp });
+  };
+
+  const addFlushingSmsRule = async (rule: Omit<SmsRule, "id" | "createdAt">): Promise<void> => {
+    const cleanPattern = rule.pattern.trim().toUpperCase();
+    if (!cleanPattern) return;
+    const exists = flushingSmsRules.some(
+      (r) => r.pattern.toUpperCase() === cleanPattern && r.matchType === rule.matchType
+    );
+    if (exists) return;
+
+    const newRule: SmsRule = {
+      ...rule,
+      pattern: cleanPattern,
+      id: `flush_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: Date.now(),
+    };
+    const nextFlush = [newRule, ...flushingSmsRules];
+    const nextImp = importantSmsRules.filter(
+      (r) => !(r.pattern.toUpperCase() === cleanPattern && r.matchType === rule.matchType)
+    );
+    _setFlushingSmsRules(nextFlush);
+    _setImportantSmsRules(nextImp);
+    await AsyncStorage.setItem(STORAGE_KEYS.flushingSmsRules, JSON.stringify(nextFlush));
+    await AsyncStorage.setItem(STORAGE_KEYS.importantSmsRules, JSON.stringify(nextImp));
+    syncToNative(automations, profile, contacts, {
+      importantSmsRules: nextImp,
+      flushingSmsRules: nextFlush,
+    });
+  };
+
+  const removeFlushingSmsRule = async (id: string): Promise<void> => {
+    const nextFlush = flushingSmsRules.filter((r) => r.id !== id);
+    _setFlushingSmsRules(nextFlush);
+    await AsyncStorage.setItem(STORAGE_KEYS.flushingSmsRules, JSON.stringify(nextFlush));
+    syncToNative(automations, profile, contacts, { flushingSmsRules: nextFlush });
+  };
+
+  const markSmsThreadReadById = async (threadId: string): Promise<void> => {
+    _setSmsInbox((prev) =>
+      prev.map((m) => (m.threadId === threadId ? { ...m, read: true } : m))
+    );
+    await markSmsThreadRead(threadId);
+  };
+
+  const deleteSmsMessagesByIds = async (ids: string[]) => {
+    const defSms = await isDefaultSmsApp();
+    _setIsDefaultSmsAppState(defSms);
+    if (!defSms) return { deleted: 0, isDefaultSmsApp: false };
+    try {
+      const deleted = await deleteDeviceSmsMessages(ids);
+      if (deleted > 0) {
+        const idSet = new Set(ids);
+        _setSmsInbox((prev) => prev.filter((m) => !idSet.has(m.id)));
+        const queue = await getPendingFlushQueue();
+        _setPendingFlushList(queue);
+      }
+      return { deleted, isDefaultSmsApp: true };
+    } catch {
+      return { deleted: 0, isDefaultSmsApp: await isDefaultSmsApp() };
+    }
+  };
+
+  const deleteSmsThreadsByIds = async (threadIds: string[]) => {
+    const defSms = await isDefaultSmsApp();
+    _setIsDefaultSmsAppState(defSms);
+    if (!defSms) return { deleted: 0, isDefaultSmsApp: false };
+    try {
+      const deleted = await deleteDeviceSmsThreads(threadIds);
+      if (deleted > 0) {
+        const threadSet = new Set(threadIds);
+        _setSmsInbox((prev) => prev.filter((m) => !threadSet.has(m.threadId)));
+        const queue = await getPendingFlushQueue();
+        _setPendingFlushList(queue);
+      }
+      return { deleted, isDefaultSmsApp: true };
+    } catch {
+      return { deleted: 0, isDefaultSmsApp: await isDefaultSmsApp() };
+    }
+  };
+
+  const flushMatchingSmsNow = async () => {
+    const defSms = await isDefaultSmsApp();
+    _setIsDefaultSmsAppState(defSms);
+    if (!defSms) return { deleted: 0, skippedImportant: 0, isDefaultSmsApp: false };
+    const res = await flushMatchingSmsImmediately();
+    const deleted = res.deletedCount;
+    if (deleted > 0) {
+      await refreshSmsInbox(true);
+      await addLog({
+        number: "SMS Flush",
+        contactName: "Auto-Flush Cleanup",
+        message: `Flushed ${deleted} unwanted SMS message(s).`,
+        status: "sent",
+        trigger: "sms_flushed",
+      });
+    }
+    return { deleted, skippedImportant: 0, isDefaultSmsApp: true };
   };
 
   return (
@@ -1238,6 +1876,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         contacts,
         blockContact,
         unblockContact,
+        blockSpamContact,
+        unblockSpamContact,
         refreshContacts,
         addManualContact,
         toggleFavoriteContact,
@@ -1248,6 +1888,44 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         clearLogs,
         deleteContactLogs,
         deleteSingleLog,
+        callLogs,
+        callLogsLoading,
+        callLogsPermissionGranted,
+        isDefaultDialer,
+        refreshDefaultDialerStatus,
+        promptDefaultDialer,
+        isCallScreeningEnabled,
+        refreshCallScreeningStatus,
+        promptCallScreening,
+        speedDial,
+        setSpeedDialSlot,
+        autoCallerStatus,
+        startAutoCaller,
+        stopAutoCaller,
+        refreshCallLogs,
+        placeCall,
+        deleteCallHistoryItem,
+        saveCallAiInfo,
+        isDefaultSmsAppState,
+        refreshDefaultSmsAppStatus,
+        promptDefaultSmsApp,
+        smsInbox,
+        smsInboxLoading,
+        smsPermissionGranted,
+        pendingFlushList,
+        importantSmsRules,
+        flushingSmsRules,
+        smsFlushDelayMinutes,
+        setSmsFlushDelayMinutes,
+        addImportantSmsRule,
+        removeImportantSmsRule,
+        addFlushingSmsRule,
+        removeFlushingSmsRule,
+        refreshSmsInbox,
+        markSmsThreadReadById,
+        deleteSmsMessagesByIds,
+        deleteSmsThreadsByIds,
+        flushMatchingSmsNow,
         templates,
         setTemplates,
         resendMessage,

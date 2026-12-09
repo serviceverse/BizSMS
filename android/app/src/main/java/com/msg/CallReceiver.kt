@@ -1,45 +1,46 @@
 package com.msg
 
-import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import android.provider.CallLog
-import android.telephony.SmsManager
 import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import org.json.JSONArray
-import org.json.JSONObject
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 class CallReceiver : BroadcastReceiver() {
 
     companion object {
         var isAppForeground = false
+        var savedIncomingNumber: String? = null
         private var wasRinging = false
         private var wasAnswered = false
         private var lastProcessedNumber: String? = null
         private var lastProcessedTime: Long = 0
+
+        fun markRecentlyHandled(cleanNumber: String) {
+            lastProcessedNumber = cleanNumber
+            lastProcessedTime = System.currentTimeMillis()
+        }
     }
 
     override fun onReceive(context: Context?, intent: Intent?) {
         if (intent == null || context == null) return
 
-        val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE)
-
-        when (state) {
+        when (intent.getStringExtra(TelephonyManager.EXTRA_STATE)) {
             TelephonyManager.EXTRA_STATE_RINGING -> {
                 wasRinging = true
+                @Suppress("DEPRECATION")
                 val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
+                if (!number.isNullOrBlank()) {
+                    savedIncomingNumber = number
+                }
                 Log.d("📞 BizSMS Receiver", "Incoming call ringing: $number")
             }
 
@@ -53,41 +54,40 @@ class CallReceiver : BroadcastReceiver() {
                 val wasIncomingCall = wasRinging
                 val isMissed = wasRinging && !wasAnswered
                 val isAnswered = wasRinging && wasAnswered
+                val wasOffhook = wasAnswered
 
                 // Reset state flags for next call
                 wasRinging = false
                 wasAnswered = false
 
-                // Never auto-reply to outgoing calls! If it wasn't ringing, it was an outgoing call.
+                // Advance Auto-Caller sequence even when outgoing calls finish
                 if (!wasIncomingCall) {
+                    AutoCallerManager.onCallDisconnected(context, wasAnsweredHint = wasOffhook)
                     Log.d("📞 BizSMS Receiver", "Not an incoming call (outgoing or unknown). Skipping auto-reply.")
                     return
                 }
 
-                // If React Native app is active in foreground, let the JS hook handle it to show in-app logs
+                // If React Native app is active in foreground, let JS listener handle
                 if (isAppForeground) {
                     Log.d("📞 BizSMS Receiver", "App is active in foreground; letting React Native listener handle.")
                     return
                 }
 
-                // When app is in background, phone is locked, or screen is off:
-                // Use goAsync() and a Partial WakeLock so the Android CPU does not sleep
-                // before CallLog is queried and carrier SMS is dispatched!
                 val pendingResult = goAsync()
-                val powerManager = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+                val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
                 val wakeLock = powerManager?.newWakeLock(
-                    android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                    PowerManager.PARTIAL_WAKE_LOCK,
                     "BizSMS:CallReceiverWakeLock"
                 )
                 try {
-                    wakeLock?.acquire(10000) // 10 seconds max
+                    wakeLock?.acquire(15000)
                 } catch (e: Exception) {
                     Log.w("📞 BizSMS Receiver", "WakeLock acquire notice", e)
                 }
 
                 Thread {
                     try {
-                        Thread.sleep(1200) // 1.2 second delay to ensure CallLog is written by system
+                        Thread.sleep(1200) // Ensure system CallLog has flushed
                         handleCallEnded(context, isMissed, isAnswered)
                     } catch (e: Exception) {
                         Log.e("📞 BizSMS Receiver", "Error in background handler", e)
@@ -96,10 +96,10 @@ class CallReceiver : BroadcastReceiver() {
                             if (wakeLock != null && wakeLock.isHeld) {
                                 wakeLock.release()
                             }
-                        } catch (e: Exception) {}
+                        } catch (_: Exception) {}
                         try {
                             pendingResult.finish()
-                        } catch (e: Exception) {}
+                        } catch (_: Exception) {}
                     }
                 }.start()
             }
@@ -107,73 +107,49 @@ class CallReceiver : BroadcastReceiver() {
     }
 
     private fun handleCallEnded(context: Context, isMissedCandidate: Boolean, isAnsweredCandidate: Boolean) {
-        val lastCall = getLastCallDetails(context) ?: return
-        val rawNumber = lastCall.first
-        val callType = lastCall.second
+        val lastCall = getLastCallDetails(context)
+        val rawNumber = lastCall?.first ?: savedIncomingNumber ?: return
+        val callType = lastCall?.second ?: if (isAnsweredCandidate) "INCOMING" else "MISSED"
+        savedIncomingNumber = null
 
-        val cleanNumber = rawNumber.replace(Regex("[^0-9+]"), "")
+        val cleanNumber = BizHelperUtils.normalizeDigits(rawNumber)
         if (cleanNumber.isBlank()) return
 
-        // Prevent duplicate processing of the exact same call event within 4 seconds
+        // Prevent duplicate processing within 5 seconds (also guards Reject-with-SMS)
         val now = System.currentTimeMillis()
-        if (cleanNumber == lastProcessedNumber && (now - lastProcessedTime) < 4000) {
+        if (cleanNumber == lastProcessedNumber && (now - lastProcessedTime) < 5000) {
             Log.d("📞 BizSMS Receiver", "Duplicate event detected for $cleanNumber. Skipping.")
             return
         }
         lastProcessedNumber = cleanNumber
         lastProcessedTime = now
 
-        // 1. Never auto-reply to outgoing calls made from this device!
-        if (callType == "OUTGOING") {
-            Log.d("📞 BizSMS Receiver", "Outgoing call ended. Skipping auto-reply.")
+        if (callType == "OUTGOING" || callType == "BLOCKED") {
+            Log.d("📞 BizSMS Receiver", "$callType call ended. Skipping auto-reply.")
             return
         }
 
-        // Determine if it was missed or completed (incoming answered)
         val isAnswered = isAnsweredCandidate || callType == "INCOMING"
         val isMissed = !isAnswered && (callType == "MISSED" || callType == "REJECTED" || isMissedCandidate)
+        if (!isMissed && !isAnswered) return
 
-        // Read stored settings from SharedPreferences
-        val prefs = context.getSharedPreferences("BizSMS_Native", Context.MODE_PRIVATE)
-        val payloadStr = prefs.getString("settings_payload", null) ?: return
-
+        val json = BizHelperUtils.loadSettingsPayload(context) ?: return
         try {
-            val json = JSONObject(payloadStr)
             val automations = json.optJSONObject("automations") ?: return
-            val profile = json.optJSONObject("profile") ?: JSONObject()
+            val profile = json.optJSONObject("profile") ?: org.json.JSONObject()
             val blockedContacts = json.optJSONArray("blockedNumbers") ?: JSONArray()
+            val spamContacts = json.optJSONArray("spamNumbers") ?: JSONArray()
 
-            // 1. Check if the specific trigger is enabled
-            val missedEnabled = automations.optBoolean("missedCallEnabled", true)
-            val callEndedEnabled = automations.optBoolean("callEndedEnabled", true)
-
-            if (isMissed) {
-                if (!missedEnabled) {
-                    Log.d("📞 BizSMS Receiver", "Missed call responder is disabled.")
-                    return
-                }
-            } else if (isAnswered) {
-                if (!callEndedEnabled) {
-                    Log.d("📞 BizSMS Receiver", "Post-call responder is disabled.")
-                    return
-                }
-            } else {
-                Log.d("📞 BizSMS Receiver", "Unrecognized call state (not missed or incoming answered). Skipping.")
+            // Skip Blocked/VIP & Spam numbers
+            if (BizHelperUtils.matchesPhoneArray(cleanNumber, blockedContacts) ||
+                BizHelperUtils.matchesPhoneArray(cleanNumber, spamContacts)
+            ) {
+                Log.d("📞 BizSMS Receiver", "Caller $cleanNumber is Excluded/Spam. Skipping auto-reply.")
                 return
             }
 
-            // 2. Check Blocklist / Excluded numbers
-            for (i in 0 until blockedContacts.length()) {
-                val blockedNum = blockedContacts.getString(i).replace(Regex("[^0-9+]"), "")
-                if (blockedNum.isNotBlank() && (cleanNumber.endsWith(blockedNum.takeLast(10)) || cleanNumber == blockedNum)) {
-                    Log.d("📞 BizSMS Receiver", "Caller $cleanNumber is in Blocked/VIP list. Skipping.")
-                    return
-                }
-            }
-
-            // 3. Check Working Hours
-            val workingHoursOnly = automations.optBoolean("workingHoursOnly", false)
-            if (workingHoursOnly) {
+            // Working Hours Check
+            if (automations.optBoolean("workingHoursOnly", false)) {
                 val start = automations.optString("workingHoursStart", "09:00")
                 val end = automations.optString("workingHoursEnd", "20:00")
                 if (!isWithinHours(start, end)) {
@@ -182,48 +158,117 @@ class CallReceiver : BroadcastReceiver() {
                 }
             }
 
-            // 4. Anti-Spam / Rate-limiting check
+            val prefs = context.getSharedPreferences("BizSMS_Native", Context.MODE_PRIVATE)
             val antiSpamHours = automations.optInt("antiSpamHours", 24)
             val cooldownMs = antiSpamHours.toLong() * 60 * 60 * 1000
-            val lastSentKey = "last_sent_$cleanNumber"
-            val lastSentTimestamp = prefs.getLong(lastSentKey, 0L)
-            if (now - lastSentTimestamp < cooldownMs) {
-                Log.d("📞 BizSMS Receiver", "Already sent message to $cleanNumber within ${antiSpamHours}h cooldown. Skipping.")
-                return
-            }
-
-            // 5. Select template
-            val rawTemplate = if (isMissed) {
-                automations.optString("missedCallTemplate", "")
-            } else {
-                automations.optString("callEndedTemplate", "")
-            }
-
-            if (rawTemplate.isBlank()) return
-
-            // 6. Replace Dynamic Personalization Tags
-            var finalMessage = rawTemplate
-                .replace("{name}", "Valued Customer", ignoreCase = true)
-                .replace("{business_name}", profile.optString("businessName", "Our Business"), ignoreCase = true)
-                .replace("{owner_name}", profile.optString("ownerName", ""), ignoreCase = true)
-                .replace("{phone}", profile.optString("phone", ""), ignoreCase = true)
-                .replace("{whatsapp}", profile.optString("whatsapp", ""), ignoreCase = true)
-                .replace("{maps_link}", profile.optString("mapsLink", ""), ignoreCase = true)
-                .replace("{catalog_link}", profile.optString("catalogLink", ""), ignoreCase = true)
-                .replace("{tagline}", profile.optString("tagline", ""), ignoreCase = true)
-
-            // 7. Dispatch SMS
+            val contactName = BizHelperUtils.lookupContactName(context, cleanNumber)
             val selectedSimId = automations.optInt("selectedSimId", -1)
-            sendCarrierSms(context, cleanNumber, finalMessage, selectedSimId)
 
-            // Update Anti-Spam timestamp in SharedPreferences
-            prefs.edit().putLong(lastSentKey, now).apply()
+            // ── A. Carrier SMS Auto-Reply ───────────────────────────────
+            val smsEnabled = if (isMissed) {
+                automations.optBoolean("missedCallEnabled", true)
+            } else {
+                automations.optBoolean("callEndedEnabled", true)
+            }
 
-            // 8. Show notification that auto-reply was dispatched
-            showNotification(context, isMissed, cleanNumber)
+            if (smsEnabled) {
+                val lastSmsKey = "last_sent_$cleanNumber"
+                val lastSmsAt = prefs.getLong(lastSmsKey, 0L)
+                if (now - lastSmsAt >= cooldownMs) {
+                    val rawTemplate = if (isMissed) {
+                        automations.optString("missedCallTemplate", "")
+                    } else {
+                        automations.optString("callEndedTemplate", "")
+                    }
+                    if (rawTemplate.isNotBlank()) {
+                        val finalSms = BizHelperUtils.applyTemplateTags(rawTemplate, profile, contactName)
+                        if (BizHelperUtils.sendCarrierSms(context, cleanNumber, finalSms, selectedSimId)) {
+                            prefs.edit().putLong(lastSmsKey, now).apply()
+                            BizHelperUtils.saveNativeLog(
+                                context = context,
+                                number = cleanNumber,
+                                message = finalSms,
+                                trigger = if (isMissed) "missed_call" else "call_ended",
+                                simId = selectedSimId,
+                                status = "sent",
+                                contactName = contactName
+                            )
+                            showNotification(context, isMissed, contactName ?: cleanNumber)
+                        }
+                    }
+                }
+            }
 
-            Log.d("📞 BizSMS Receiver", "✅ Successfully dispatched native auto-reply to $cleanNumber")
+            // ── B. WhatsApp Auto-Message (Missed Call / Call Ended) ────
+            val waEnabled = if (isMissed) {
+                automations.optBoolean("whatsappMissedCallEnabled", false)
+            } else {
+                automations.optBoolean("whatsappCallEndedEnabled", false)
+            }
 
+            if (waEnabled) {
+                val lastWaKey = "last_wa_$cleanNumber"
+                val lastWaAt = prefs.getLong(lastWaKey, 0L)
+                if (now - lastWaAt >= cooldownMs) {
+                    val waTemplate = if (isMissed) {
+                        automations.optString("whatsappMissedCallTemplate", "")
+                    } else {
+                        automations.optString("whatsappCallEndedTemplate", "")
+                    }
+                    if (waTemplate.isNotBlank()) {
+                        val finalWaMsg = BizHelperUtils.applyTemplateTags(waTemplate, profile, contactName)
+                        val countryCode = automations.optString("whatsappCountryCode", "91")
+                        val appPref = automations.optString("whatsappAppPreference", "auto")
+                        val cloudEnabled = automations.optBoolean("whatsappCloudApiEnabled", false)
+                        val phoneNumberId = automations.optString("whatsappPhoneNumberId", "")
+                        val accessToken = automations.optString("whatsappAccessToken", "")
+                        val triggerName = if (isMissed) "whatsapp_missed" else "whatsapp_ended"
+
+                        if (cloudEnabled && phoneNumberId.isNotBlank() && accessToken.isNotBlank()) {
+                            val (ok, _) = BizHelperUtils.sendWhatsAppCloudMessage(
+                                phoneNumberId,
+                                accessToken,
+                                cleanNumber,
+                                finalWaMsg,
+                                countryCode
+                            )
+                            if (ok) {
+                                prefs.edit().putLong(lastWaKey, now).apply()
+                                BizHelperUtils.saveNativeLog(
+                                    context = context,
+                                    number = cleanNumber,
+                                    message = finalWaMsg,
+                                    trigger = triggerName,
+                                    simId = selectedSimId,
+                                    status = "sent",
+                                    contactName = contactName
+                                )
+                            } else {
+                                // Fallback to 1-tap notification if Cloud API request fails
+                                prefs.edit().putLong(lastWaKey, now).apply()
+                                BizHelperUtils.showWhatsAppActionNotification(
+                                    context, cleanNumber, contactName, finalWaMsg, isMissed, appPref, countryCode
+                                )
+                            }
+                        } else {
+                            // Background safe path: post high-priority 1-tap WhatsApp action notification
+                            prefs.edit().putLong(lastWaKey, now).apply()
+                            BizHelperUtils.showWhatsAppActionNotification(
+                                context, cleanNumber, contactName, finalWaMsg, isMissed, appPref, countryCode
+                            )
+                            BizHelperUtils.saveNativeLog(
+                                context = context,
+                                number = cleanNumber,
+                                message = "[WhatsApp Prompt] $finalWaMsg",
+                                trigger = triggerName,
+                                simId = selectedSimId,
+                                status = "sent",
+                                contactName = contactName
+                            )
+                        }
+                    }
+                }
+            }
         } catch (e: Exception) {
             Log.e("📞 BizSMS Receiver", "Error executing auto-reply", e)
         }
@@ -233,50 +278,17 @@ class CallReceiver : BroadcastReceiver() {
         return try {
             val cal = Calendar.getInstance()
             val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-
             val startParts = start.split(":").map { it.toInt() }
             val endParts = end.split(":").map { it.toInt() }
-
             val startMinutes = startParts[0] * 60 + startParts[1]
             val endMinutes = endParts[0] * 60 + endParts[1]
-
             currentMinutes in startMinutes..endMinutes
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             true
         }
     }
 
-    private fun sendCarrierSms(context: Context, phoneNumber: String, message: String, subId: Int) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
-            Log.w("📞 BizSMS Receiver", "SEND_SMS permission not granted")
-            return
-        }
-
-        val smsManager: SmsManager = if (subId >= 0) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                context.getSystemService(SmsManager::class.java).createForSubscriptionId(subId)
-            } else {
-                @Suppress("DEPRECATION")
-                SmsManager.getSmsManagerForSubscriptionId(subId)
-            }
-        } else {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                context.getSystemService(SmsManager::class.java) ?: @Suppress("DEPRECATION") SmsManager.getDefault()
-            } else {
-                @Suppress("DEPRECATION")
-                SmsManager.getDefault()
-            }
-        }
-
-        val parts = smsManager.divideMessage(message)
-        if (parts.size > 1) {
-            smsManager.sendMultipartTextMessage(phoneNumber, null, parts, null, null)
-        } else {
-            smsManager.sendTextMessage(phoneNumber, null, message, null, null)
-        }
-    }
-
-    private fun showNotification(context: Context, isMissed: Boolean, number: String) {
+    private fun showNotification(context: Context, isMissed: Boolean, target: String) {
         try {
             val channelId = "bizsms_activity"
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -288,12 +300,10 @@ class CallReceiver : BroadcastReceiver() {
             }
 
             val title = if (isMissed) "BizSMS: Missed Call Auto-Reply Sent" else "BizSMS: Post-Call Card Sent"
-            val body = "Dispatched automated response to $number"
-
             val notification = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(title)
-                .setContentText(body)
+                .setContentText("Dispatched automated SMS to $target")
                 .setAutoCancel(true)
                 .build()
 
@@ -308,7 +318,7 @@ class CallReceiver : BroadcastReceiver() {
             val resolver = context.contentResolver
             val cursor = resolver.query(
                 CallLog.Calls.CONTENT_URI,
-                arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE),
+                arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION),
                 null,
                 null,
                 "${CallLog.Calls.DATE} DESC"
@@ -319,10 +329,10 @@ class CallReceiver : BroadcastReceiver() {
                     val number = it.getString(it.getColumnIndexOrThrow(CallLog.Calls.NUMBER))
                     val type = it.getInt(it.getColumnIndexOrThrow(CallLog.Calls.TYPE))
                     val date = it.getLong(it.getColumnIndexOrThrow(CallLog.Calls.DATE))
+                    val duration = it.getLong(it.getColumnIndexOrThrow(CallLog.Calls.DURATION))
+                    val callEndTime = date + (duration * 1000)
                     val now = System.currentTimeMillis()
-                    // Discard stale call logs older than 60 seconds
-                    if (now - date > 60000) {
-                        Log.d("📞 BizSMS Receiver", "CallLog entry is stale (${now - date}ms old). Discarding.")
+                    if (now - callEndTime > 5 * 60 * 1000) {
                         return null
                     }
                     val typeStr = when (type) {
@@ -330,6 +340,7 @@ class CallReceiver : BroadcastReceiver() {
                         CallLog.Calls.OUTGOING_TYPE -> "OUTGOING"
                         CallLog.Calls.MISSED_TYPE -> "MISSED"
                         CallLog.Calls.REJECTED_TYPE -> "REJECTED"
+                        CallLog.Calls.BLOCKED_TYPE -> "BLOCKED"
                         else -> "OTHER"
                     }
                     Pair(number, typeStr)
